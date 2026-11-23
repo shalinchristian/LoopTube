@@ -1,5 +1,5 @@
-// Extra playback tools: A-B loop, speed control, sleep timer, per-video volume.
-// These work through the popup and do not depend on the loop button toggle.
+// extra tools: A-B loop, speed, sleep timer and per-video volume.
+// they work from the popup and don't need the loop button
 const VOLUME_MEMORY_PREFIX = 'looptube:volume:';
 const extras = {
     abStart: null,
@@ -82,7 +82,7 @@ const extras = {
         else await api.storage.local.remove(key);
     },
 
-    // Called on navigation: apply a saved volume for this video, or restore the global level.
+    // on navigation: use this video's saved volume, or go back to the normal level
     async applyVideoVolume() {
         const id = this.currentVideoId();
         if (!id || id === this.volumeVideoId) return;
@@ -125,10 +125,10 @@ const extras = {
     }
 };
 
-// Runs on every YouTube navigation, whether or not the loop button is enabled.
+// runs on every youtube navigation, loop button on or off
 function onExtrasNavigation() {
     extras.applyVideoVolume();
-    // With the loop button off, watchVideo() isn't running, so keep the boost attached to new videos here.
+    // with the loop button off watchVideo() isn't running, so attach the boost to new videos here
     if (!state.enabled) setTimeout(applyVolumeBoost, 500);
 }
 

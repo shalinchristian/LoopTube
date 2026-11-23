@@ -6,13 +6,13 @@ function getSavedLoop(id) {
     }
 }
 
-// Only videos with loop turned on are stored, and the list is capped so it can't grow forever.
+// only videos with loop on get saved, and the list has a max size
 function saveLoop() {
     if (!state.enabled || state.ignoringLoopChange || !state.video || !state.videoId || isAdShowing()) return;
-    // On mobile the same <video> is reused, and YouTube can reset loop after the URL changes but before
-    // LoopTube catches up. Don't write that reset under the previous video's ID.
+    // on mobile the same <video> is reused, and youtube can reset loop after the url changes
+    // but before we notice. don't save that reset under the old video's id
     if (getVideoId() !== state.videoId) return;
-    // A loop turning off right after a switch is YouTube's reset, not the user. Never save it.
+    // loop turning off right after a switch is youtube resetting it, not the user, so never save it
     if (!state.video.loop && Date.now() - state.switchedAt < LOOP_SWITCH_WINDOW_MS) return;
     try {
         const key = VIDEO_KEY_PREFIX + state.videoId;
@@ -64,7 +64,7 @@ function setLoop(val, shouldSave) {
 }
 
 function toggleLoop() {
-    // Force re-fetch of the video element just in case YouTube swapped it
+    // get the video element again in case youtube swapped it
     const vid = getVideo();
     if (vid) {
         watchVideo(vid);
@@ -76,7 +76,7 @@ function toggleLoop() {
 
     if (!state.enabled || !state.video || isAdShowing()) return;
 
-    state.switchedAt = 0; // the person chose this, so it is saved even right after a switch
+    state.switchedAt = 0; // the user did this, so save it even right after a switch
     setLoop(!state.video.loop, true);
 }
 

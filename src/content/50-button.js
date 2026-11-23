@@ -22,7 +22,7 @@ function createButton() {
     btn.setAttribute('aria-label', 'Loop (Shift+L)');
     btn.setAttribute('aria-pressed', 'false');
 
-    // Custom JS property to track authenticity
+    // our own property so we know it's the real button
     btn._isLoopTubeBtn = true;
 
     btn.appendChild(createIcon());
@@ -33,7 +33,7 @@ function createButton() {
         toggleLoop();
     });
 
-    // Prevent YouTube from stealing the click via mousedown
+    // stop youtube from grabbing the click on mousedown
     btn.addEventListener('mousedown', (e) => e.stopPropagation());
 
     return btn;
@@ -111,13 +111,13 @@ function ensureButton() {
 
         if (!controls) return;
 
-        // Ensure the button exists AND is not a dead YouTube clone
+        // make sure the button is there and isn't a dead youtube copy
         if (oldBtn && oldBtn.parentNode === controls && oldBtn._isLoopTubeBtn) {
             updateButton();
             return;
         }
 
-        // If it's a dead clone, destroy it
+        // dead copy, remove it
         if (oldBtn) oldBtn.remove();
 
         try {
@@ -135,7 +135,7 @@ function ensureMobileButton() {
 
     let btn = document.getElementById(BUTTON_ID);
 
-    // Destroy dead clones
+    // remove dead copies
     if (btn && !btn._isLoopTubeBtn) {
         btn.remove();
         btn = null;
@@ -178,7 +178,7 @@ function watchVideo(vid) {
     const id = getVideoId();
 
     if (vid === state.video && id === state.videoId) {
-        // Enforce volume engine matching current state even if elements remain identical
+        // keep the volume boost in sync with the current state even if nothing else changed
         applyVolumeBoost();
         return;
     }
@@ -190,9 +190,9 @@ function watchVideo(vid) {
 
     if (isMobile) bgPlay.attachVideoListeners(vid);
 
-    // On mobile the same <video> is reused, and YouTube resets `loop` when it loads the next
-    // source, sometimes well after the URL changed. Each time a source starts loading, the
-    // switch window starts again, and the saved value is put back as the video gets going.
+    // on mobile the same <video> is reused and youtube resets `loop` when it loads the next
+    // video, sometimes a while after the url changed. so every time a new source starts
+    // loading we restart the switch window and put the saved value back once it plays
     state.switchedAt = Date.now();
     if (state.loopRestoreVideo && state.loopRestoreHandler) {
         for (const t of LOOP_RESTORE_EVENTS) state.loopRestoreVideo.removeEventListener(t, state.loopRestoreHandler);
@@ -200,8 +200,8 @@ function watchVideo(vid) {
     state.loopRestoreVideo = vid;
     state.loopRestoreHandler = (ev) => {
         if (!state.enabled || (state.video && state.video !== vid)) return;
-        // Going back can load the previous video before LoopTube's own check notices the new URL
-        // (or while a navigation has just cleared the cache), so catch up here.
+        // going back can load the previous video before our url check sees the change
+        // (or right after navigation cleared the cache), so catch up here
         if (!state.video || getVideoId() !== state.videoId) {
             if (getVideo() === vid) watchVideo(vid);
             return;
@@ -231,7 +231,7 @@ function watchVideo(vid) {
         setLoop(getSavedLoop(id), false);
     }
 
-    // Auto-apply volume parameters to newly caught tracking target
+    // apply the volume settings to the new video
     applyVolumeBoost();
     updateButton();
 }

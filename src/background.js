@@ -1,4 +1,4 @@
-// Opens the bundled welcome page once, on a fresh install only (not on updates).
+// open the welcome page once on a fresh install (not on updates)
 const api = globalThis.browser || chrome;
 
 api.runtime.onInstalled.addListener((details) => {

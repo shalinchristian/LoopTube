@@ -1,5 +1,5 @@
-// Floating LoopTube button: a see-through glass button on video pages that opens the same
-// controls as the toolbar popup, so people don't have to open the extensions menu.
+// floating LoopTube button on video pages. it opens the same controls as the toolbar
+// popup so you don't have to go into the extensions menu
 const FAB_KEY = 'looptubeFab';
 const FAB_POS_KEY = 'looptubeFabPos';
 const FAB_SIZE_KEY = 'fabSize';
@@ -8,16 +8,16 @@ const FAB_ITEMS = ['loop', 'volume', 'ab', 'speed', 'sleep'];
 const FAB_SIZES = [[40, 'Small'], [52, 'Medium'], [64, 'Large']];
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const SLEEPS = [[0, 'Off'], [15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1.5h']];
-// The row under the title with the like button. The floating button never rests above it.
+// the row under the title with the like button. the floating button never sits above it
 const FAB_LIKE_ROW = 'ytm-slim-video-action-bar-renderer, ytd-watch-metadata #actions';
 const fabReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const FAB_LOGO = 'data:image/png;base64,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';
 
 const fabClamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-// Rubber band: how far past a limit something is pulled, resisted so it never goes past c.
+// rubber band effect: the further you pull past a limit the harder it gets, never past c
 const fabRubber = (d, c) => c * (1 - 1 / (d * 0.55 / c + 1));
 
-// A damped spring, stepped in small substeps so it stays stable when frames are dropped.
+// spring animation, done in small steps so it doesn't break when frames drop
 class FabSpring {
     constructor(k, c, eps, x = 0) { Object.assign(this, { k, c, eps, x, to: x, v: 0 }); }
     set(to, v) { this.to = to; if (v !== undefined) this.v = v; }
@@ -109,7 +109,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 }
 `;
 
-// cubic-bezier(x1, y1, x2, y2) as a function of time, solved by bisection.
+// cubic-bezier(x1, y1, x2, y2) as a function of time, solved with bisection
 function fabBezier(x1, y1, x2, y2) {
     const X = (u) => 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u;
     const Y = (u) => 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
@@ -123,8 +123,8 @@ function fabBezier(x1, y1, x2, y2) {
 }
 const fabEase = fabBezier(0.2, 0.8, 0.2, 1);
 const fabLerp = (a, b, t) => a + (b - a) * t;
-// requestAnimationFrame can stop firing on mobile YouTube (see scheduleRun), so a timeout
-// backs it up and the animation always finishes. Returns a cancel function.
+// requestAnimationFrame can stop on mobile youtube (see scheduleRun), so a timeout
+// makes sure the animation still finishes. returns a cancel function
 function fabNextFrame(cb) {
     let live = true;
     const run = () => { if (live) { live = false; cb(performance.now()); } };
@@ -133,11 +133,10 @@ function fabNextFrame(cb) {
     return () => { live = false; };
 }
 
-// Open/close animation of the panel: the round button reshapes into the panel card (clip-path
-// plus a translate), the logo travels into the header, and the controls fade in over the last
-// 40%. Closing runs the same curve backwards, so it is an exact reverse, and a close during an
-// open (or the other way round) just turns around. Everything about how the panel appears lives
-// here, so the style can be swapped without touching the rest.
+// open/close animation for the panel. the round button turns into the panel card
+// (clip-path + translate), the logo moves into the header and the controls fade in
+// near the end. closing plays it backwards, and closing while it's opening just
+// turns it around. all the panel animation code is here so it's easy to change.
 // c = { panel, btn: {cx, cy, size}, box: {left, top, w, h}, fly, headIcon, fabIcon, rows }
 const fabPanelAnim = {
     OPEN_MS: 280, CLOSE_MS: 220,
@@ -148,7 +147,7 @@ const fabPanelAnim = {
 
     run(c, dir, done) {
         if (this.dir && this.c && this.c.panel === c.panel && !fabReducedMotion.matches) {
-            this.c.box = c.box; // turn around from where it is now
+            this.c.box = c.box; // turn around from the current spot
         } else {
             this.finish(false);
             this.c = c;
@@ -187,7 +186,7 @@ const fabPanelAnim = {
 
     draw() {
         const c = this.c, u = this.u, B = c.box, S = c.btn.size, p = c.panel.style;
-        // Button rect relative to the panel, kept inside it; the rest of the gap is a translate.
+        // button position relative to the panel, kept inside it. the rest is done with translate
         const bx = c.btn.cx - S / 2 - B.left, by = c.btn.cy - S / 2 - B.top;
         const x0 = fabClamp(bx, 0, Math.max(0, B.w - S)), y0 = fabClamp(by, 0, Math.max(0, B.h - S));
         const qw = fabEase(fabClamp(u / 0.86, 0, 1)), qh = fabEase(fabClamp((u - 0.12) / 0.88, 0, 1));
@@ -196,7 +195,7 @@ const fabPanelAnim = {
         p.transform = 'translate3d(' + ((bx - x0) * (1 - qw)).toFixed(2) + 'px,' + ((by - y0) * (1 - qh)).toFixed(2) + 'px,0)';
         p.clipPath = 'inset(' + y.toFixed(2) + 'px ' + (B.w - x - w).toFixed(2) + 'px ' + (B.h - y - h).toFixed(2) + 'px ' + x.toFixed(2) + 'px round ' + r.toFixed(2) + 'px)';
         p.opacity = '';
-        // The logo flies from the button into the header.
+        // logo moves from the button into the header
         const I = c.ic, k = fabEase(fabClamp(u / 0.9, 0, 1)), s0 = S * 0.69 / Math.max(I.w, 1);
         const ix = fabLerp(c.btn.cx, I.x1, k), iy = fabLerp(c.btn.cy, I.y1, fabEase(fabClamp((u - 0.06) / 0.94, 0, 1)));
         c.fly.style.transform = 'translate3d(' + (ix - I.w / 2).toFixed(2) + 'px,' + (iy - I.w / 2).toFixed(2) + 'px,0) scale(' + fabLerp(s0, 1, k).toFixed(4) + ')';
@@ -205,7 +204,7 @@ const fabPanelAnim = {
         for (const el of c.rows) el.style.opacity = a;
     },
 
-    // Ends the running animation. `ran` is false when it is cut short (navigation, hiding).
+    // stops the animation. `ran` is false if it got cut short (navigation, hiding)
     finish(ran) {
         if (this.raf) this.raf();
         this.raf = null;
@@ -240,7 +239,7 @@ const fab = {
     },
 
     icon() {
-        // The LoopTube logo, inlined so the page doesn't need access to extension files.
+        // LoopTube logo inline so the page doesn't need access to extension files
         const img = document.createElement('img');
         img.src = FAB_LOGO;
         img.alt = '';
@@ -339,7 +338,7 @@ const fab = {
     bind() {
         const e = this.els;
         e.loop.addEventListener('click', () => {
-            // With the player loop button turned off, the menu still loops the video, just without loop memory.
+            // if the player loop button is off the menu still loops, just without remembering it
             if (state.enabled) toggleLoop();
             else { const v = extras.video(); if (v && !isAdShowing()) v.loop = !v.loop; }
             this.refresh();
@@ -368,8 +367,8 @@ const fab = {
             api.storage.local.set({ [FAB_SIZE_KEY]: v });
         });
 
-        // Pointer events handle dragging. Opening uses the click event, which still fires
-        // if YouTube redraws or grabs focus mid-tap and the pointer is lost.
+        // dragging uses pointer events. opening uses click, which still fires even if
+        // youtube redraws or steals focus in the middle of a tap
         const b = this.btn;
         b.addEventListener('pointerdown', (ev) => this.dragStart(ev));
         b.addEventListener('pointermove', (ev) => this.dragMove(ev));
@@ -379,14 +378,14 @@ const fab = {
         b.addEventListener('contextmenu', (ev) => ev.preventDefault());
         b.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            if (Date.now() - this.draggedAt < 400) return; // the click that ends a drag
+            if (Date.now() - this.draggedAt < 400) return; // this click is just the end of a drag
             this.toggle();
         });
         b.addEventListener('keydown', (ev) => {
             if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.toggle(); }
         });
-        // A tap anywhere else closes the panel, and only closes it: the click that follows
-        // is swallowed so the same tap doesn't also pause the video or open a link.
+        // tapping anywhere else only closes the panel. the click after it is blocked
+        // so the same tap doesn't also pause the video or open a link
         document.addEventListener('pointerdown', (ev) => {
             if (this.isOpen && !ev.composedPath().includes(this.host)) {
                 this.close();
@@ -401,9 +400,9 @@ const fab = {
             }
         }, true);
         document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && this.isOpen) this.close(); }, true);
-        // Android back gesture: opening pushes a history entry with the same URL and page state,
-        // so going back only closes the panel. Registered in the capture phase so it runs before
-        // YouTube's own listener, which then never sees this popstate.
+        // android back gesture: opening adds a history entry with the same url and state,
+        // so going back just closes the panel. it's in the capture phase so it runs before
+        // youtube's own listener, which then never gets this popstate
         window.addEventListener('popstate', (ev) => {
             if (this.ignorePop) {
                 this.ignorePop = false;
@@ -417,15 +416,15 @@ const fab = {
                 this.close(true);
             }
         }, true);
-        // Screen off or app in the background: stop the panel's timers and animations so
-        // nothing keeps waking the page while audio plays. They pick up again on return.
-        // With background play on, the page script swallows the real visibilitychange and
-        // sends 'looptube-visibility' instead. document.hidden here is always the real value.
+        // screen off or app in the background: stop the panel timers and animations so
+        // nothing keeps waking the page while audio plays. they start again when you come back.
+        // with background play on, the page script blocks the real visibilitychange and sends
+        // 'looptube-visibility' instead. document.hidden here is still the real value
         document.addEventListener('visibilitychange', () => this.onVisibility());
         document.addEventListener('looptube-visibility', () => this.onVisibility());
         document.addEventListener('fullscreenchange', () => this.sync());
-        // A screen lock can resize the viewport (landscape video, portrait lock screen). Do the
-        // layout at most once a frame, and not at all while hidden; onVisibility catches up.
+        // locking the screen can resize the viewport (landscape video, portrait lock screen).
+        // do layout once per frame max and skip it while hidden, onVisibility catches up
         let resizeQueued = false;
         window.addEventListener('resize', () => {
             if (resizeQueued || document.hidden) return;
@@ -443,8 +442,8 @@ const fab = {
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
     },
 
-    // Where the button centre may rest. Below the player and the like row when the button's
-    // column overlaps the player (always on phones), otherwise anywhere on screen.
+    // where the button can sit. below the player and like row if the button's column
+    // overlaps the player (always on phones), otherwise anywhere
     zone(cx) {
         const W = innerWidth, H = innerHeight, R = this.size / 2, M = 10;
         const z = { minCx: M + R, maxCx: W - M - R, maxCy: H - M - R, playerBottom: 0, minCy: M + R };
@@ -458,8 +457,8 @@ const fab = {
             const lr = like && like.getBoundingClientRect();
             if (lr && lr.height > 0 && lr.bottom > top && lr.top < H) top = lr.bottom;
             z.minCy = top + 8 + R;
-            // Shorts (and a fullscreen-like player) cover the whole screen, so there is no room
-            // below it. Then the button and panel go over the player instead of off the bottom.
+            // shorts (and fullscreen style players) cover the whole screen so there's no space
+            // below. then the button and panel go over the player instead of off screen
             if (z.minCy > z.maxCy - this.size) { z.playerBottom = 0; z.minCy = M + R; }
         }
         if (z.minCy > z.maxCy) z.minCy = z.maxCy;
@@ -477,7 +476,7 @@ const fab = {
             this.side = p.side;
             this.cyPref = Number(p.y) * H;
         } else if (p && typeof p.x === 'number') {
-            // 1.4.4 saved a free top-left position. Move it to the nearest side.
+            // 1.4.4 saved a free top-left position, move it to the closest side
             this.side = p.x * W + 26 < W / 2 ? 'left' : 'right';
             this.cyPref = p.y * H + 26;
             this.savePos();
@@ -493,7 +492,7 @@ const fab = {
         api.storage.local.set({ [FAB_POS_KEY]: this.pos });
     },
 
-    // Puts the button back on its side at its preferred height, within the allowed zone.
+    // put the button back on its side at its saved height, inside the allowed area
     dock(instant) {
         if (!this.btn) return;
         const z = this.zone(), x = this.edgeX(this.side), y = fabClamp(this.cyPref, z.minCy, z.maxCy);
@@ -513,7 +512,7 @@ const fab = {
         const d = this.drag;
         if (!d || ev.pointerId !== d.id) return;
         if (!d.moved) {
-            // Taps never move the button: it only starts after 8px, and from where it is now.
+            // taps don't move the button. dragging only starts after 8px, from where it is now
             if (Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 8) return;
             Object.assign(d, { moved: true, sx: ev.clientX, sy: ev.clientY, ox: this.fx.x, oy: this.fy.x });
             if (!fabReducedMotion.matches) this.lift.set(1);
@@ -524,7 +523,7 @@ const fab = {
             tx = fabClamp(tx, z.minCx, z.maxCx);
             ty = fabClamp(ty, z.minCy, z.maxCy);
         } else {
-            // Resist being pulled onto the video, and past the screen edges.
+            // resist being dragged onto the video or past the screen edges
             if (ty < z.minCy) ty = z.minCy - fabRubber(z.minCy - ty, 110);
             if (ty > z.maxCy) ty = z.maxCy + fabRubber(ty - z.maxCy, 40);
             if (tx < z.minCx) tx = z.minCx - fabRubber(z.minCx - tx, 30);
@@ -546,7 +545,7 @@ const fab = {
         if (!d.moved) return;
         this.draggedAt = Date.now();
         this.lift.set(0);
-        // Fling: carry on a little in the direction of travel, then spring to the nearer side.
+        // fling: keep going a bit in the same direction, then spring to the closer side
         let vx = 0, vy = 0;
         const s = this.samples, a = s[0], b = s[s.length - 1];
         if (s.length > 1) {
@@ -556,7 +555,7 @@ const fab = {
         const sp = Math.hypot(vx, vy);
         if (sp > 2600) { vx *= 2600 / sp; vy *= 2600 / sp; }
         const projX = this.fx.x + vx * 0.1, mid = innerWidth / 2;
-        // Dead centre goes back to the side it came from.
+        // exactly in the middle goes back to the side it came from
         if (Math.abs(projX - mid) >= 1.5) this.side = projX < mid ? 'left' : 'right';
         const z = this.zone();
         this.cyPref = fabClamp(this.fy.x + vy * 0.12, z.minCy, z.maxCy);
@@ -581,7 +580,7 @@ const fab = {
         let busy = false;
         const d = this.drag;
         if (d && d.moved) {
-            // Follows the finger with a slight lag, which makes it feel weighted.
+            // follows the finger with a small lag so it feels a bit heavy
             const k = fabReducedMotion.matches ? 1 : 1 - Math.exp(-dt * 22);
             this.fx.x += (d.tx - this.fx.x) * k;
             this.fy.x += (d.ty - this.fy.x) * k;
@@ -592,7 +591,7 @@ const fab = {
         }
         busy = this.lift.step(dt) | this.grow.step(dt) | busy;
         if (this.isOpen) {
-            // The panel trails the button up and down while it moves.
+            // panel follows the button up and down while it moves
             const k = fabReducedMotion.matches ? 1 : 1 - Math.exp(-dt * 14);
             this.panelY += (this.fy.x - this.panelY) * k;
             if (Math.abs(this.fy.x - this.panelY) > 0.3) busy = true;
@@ -608,7 +607,7 @@ const fab = {
         if (!this.btn) return;
         const R = this.size / 2, W = innerWidth, H = innerHeight;
         let x = this.fx.x, y = this.fy.x;
-        // Never visibly off screen, even mid-fling.
+        // never off screen, even during a fling
         if (x < R + 2) x = R + 2 - fabRubber(R + 2 - x, R * 0.6);
         if (x > W - R - 2) x = W - R - 2 + fabRubber(x - (W - R - 2), R * 0.6);
         if (y > H - R - 2) y = H - R - 2 + fabRubber(y - (H - R - 2), R * 0.5);
@@ -639,7 +638,7 @@ const fab = {
         return FAB_ITEMS.some((k) => this.items[k]);
     },
 
-    // Natural height of the panel with the items that are switched on.
+    // panel height with the items that are turned on
     measure() {
         const p = this.panel;
         p.style.width = Math.min(innerWidth - 16, 300) + 'px';
@@ -648,9 +647,9 @@ const fab = {
         this.layoutPanel();
     },
 
-    // Up to 300px wide (8px margins on small screens), on the button's side. Above the
-    // button in the lower half of the free area, below it in the upper half. It never covers
-    // the player, and scrolls if it doesn't fit.
+    // max 300px wide (8px margin on small screens), on the button's side. it opens above
+    // the button in the lower half and below it in the upper half. never covers the
+    // player, and scrolls if it doesn't fit
     layoutPanel(cy) {
         if (!this.isOpen) return;
         const z = this.zone(), W = innerWidth, H = innerHeight, R = this.size / 2, GAP = 10, M = 8;
@@ -675,7 +674,7 @@ const fab = {
         this.panelBox = { left, top, w, h };
     },
 
-    // What the open/close animation needs: where the button is and where the panel goes.
+    // what the animation needs: where the button is and where the panel goes
     animCtx() {
         const rows = [this.headRest, this.els.loop, ...[...this.panel.children].slice(1)];
         return {
@@ -711,7 +710,7 @@ const fab = {
         } catch (_) { this.pushedState = false; }
     },
 
-    // fromBack: the back gesture already removed our history entry.
+    // fromBack: the back gesture already removed our history entry
     close(fromBack) {
         if (!this.isOpen) return;
         this.isOpen = false;
@@ -728,7 +727,7 @@ const fab = {
         }
     },
 
-    // Closes straight away, for navigation and hiding.
+    // close right away (navigation, hiding)
     closeNow() {
         if (!this.isOpen) return;
         this.isOpen = false;
@@ -785,8 +784,8 @@ const fab = {
         this.tickSleep();
     },
 
-    // YouTube marks dark mode with a "dark" attribute on <html>. Otherwise read the
-    // page's actual background colour, then fall back to the system setting.
+    // youtube puts a "dark" attribute on <html> in dark mode. if it's not there check
+    // the page background color, and if that fails use the system setting
     isDarkPage() {
         const html = document.documentElement;
         if (html.hasAttribute('dark')) return true;
@@ -806,7 +805,7 @@ const fab = {
 
     sync() {
         const onVideo = /^\/(watch|shorts\/)/.test(location.pathname);
-        // With every menu item switched off there's nothing to open, so the button hides.
+        // if every menu item is off there's nothing to open, so hide the button
         const show = this.enabled && onVideo && !document.fullscreenElement && this.anyItem();
         if (show && !this.host) { this.build(); }
         if (!this.host) return;
@@ -838,8 +837,8 @@ storageGet({ [FAB_KEY]: true, [FAB_POS_KEY]: null, [FAB_SIZE_KEY]: 52, [FAB_ITEM
     else window.addEventListener('DOMContentLoaded', () => fab.sync(), { once: true });
 });
 
-// Navigation listeners live here, not in bind(): bind() only runs once the button is built,
-// and the button is only built on a video page. Starting on search or home would never hook them.
+// navigation listeners are here and not in bind(), because bind() only runs after the
+// button is built and that only happens on a video page. starting on home or search would miss them
 
 const fabOnNav = () => fab.sync();
 const fabOnNavStart = () => fab.closeNow();

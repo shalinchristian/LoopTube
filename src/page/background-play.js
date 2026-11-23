@@ -1,20 +1,19 @@
-// Runs in YouTube's own page context (manifest "world": "MAIN") on mobile YouTube only.
-// While background play is on, it reports the page as visible and focused so YouTube doesn't
-// pause, suspend or drop quality when the screen locks or the tab is switched. The content
-// script sets data-bg-play.
+// runs inside youtube's own page (manifest "world": "MAIN"), mobile youtube only.
+// when background play is on it tells youtube the page is visible and focused, so it
+// doesn't pause, suspend or lower quality when the screen locks or you switch tabs.
+// the content script sets data-bg-play.
 //
-// What YouTube's mobile player actually checks (player-plasma base.js):
-// - isBackground() reads document.visibilityState fresh on every timeupdate/playing/visibilitychange;
-//   when it is not "visible" and the video isn't backgroundable it logs "bgmobile suspend" and pauses.
-// - getVisibilityState() also treats a page without document.hasFocus() as background
-//   (experiment "log_foreground_not_focused_as_background").
-// - The 360p background quality cap and several stall/retry paths use the same isBackground().
-// - It listens for visibilitychange on document, and the m.youtube app also listens for window blur.
-// - The dropped-frames quality downgrade is skipped only when isBackground() is true, so with the
-//   page reported visible YouTube itself never lowers quality on hide.
+// what youtube's mobile player checks (found in its base.js):
+// - isBackground() reads document.visibilityState on timeupdate/playing/visibilitychange,
+//   and if it's not "visible" it pauses ("bgmobile suspend")
+// - getVisibilityState() also counts a page without document.hasFocus() as background
+// - the 360p background quality limit and some retry code use the same isBackground()
+// - it listens for visibilitychange on document, and m.youtube also listens for window blur
+// - the dropped frames quality drop only happens when isBackground() is true, so with the
+//   page reported as visible youtube doesn't lower the quality when hidden
 (() => {
     const isActive = () => document.documentElement.dataset.bgPlay === 'true';
-    // Only page-level blur means "user left"; blur on a search or comment box must reach YouTube.
+    // only a page level blur means the user left. blur on a search or comment box still goes to youtube
     const isPageTarget = (t) => t === window || t === document;
 
     const props = [
@@ -57,10 +56,10 @@
         if (e.isTrusted && isPageTarget(e.target) && isActive()) {
             e.stopImmediatePropagation();
             if (e.type === 'blur') return;
-            // The page never sees the real change, and neither would LoopTube's own content
-            // script (same event). Pass a private signal on so it can pause its menu timers.
+            // the page never sees the real change, and our content script wouldn't either (same event),
+            // so send a separate signal so it can pause its menu timers
             document.dispatchEvent(new Event('looptube-visibility'));
-            // Back on screen: let YouTube lay out once for any resize it missed while hidden.
+            // back on screen: let youtube redo the layout once for any resize it missed
             if (!reallyHidden() && missedResize) {
                 missedResize = false;
                 setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
@@ -68,10 +67,10 @@
         }
     };
 
-    // Turning the screen off can resize the viewport (surface torn down, or a portrait lock
-    // screen over a landscape video). YouTube answers a resize by re-laying out the player and
-    // re-picking the video quality for the new size, which switches streams mid-play. While the
-    // screen is really off and background play is on, hold resizes back until it comes back.
+    // turning the screen off can resize the viewport (screen surface removed, or a portrait
+    // lock screen over a landscape video). youtube reacts to a resize by redoing the player
+    // layout and picking a new quality, which switches streams mid video. so while the screen
+    // is really off and background play is on, hold the resize until it's back on
     window.addEventListener('resize', (e) => {
         if (e.isTrusted && e.target === window && isActive() && reallyHidden()) {
             e.stopImmediatePropagation();
@@ -79,8 +78,8 @@
         }
     }, true);
 
-    // pagehide and freeze are left alone on purpose, so closing Firefox really stops playback.
-    // These are added at document_start, before any YouTube script, so they run first.
+    // pagehide and freeze are left alone on purpose so closing firefox really stops playback
+    // these are added at document_start before any youtube script, so they run first
     ['visibilitychange', 'webkitvisibilitychange', 'blur'].forEach((evt) => {
         window.addEventListener(evt, stopEvt, true);
         document.addEventListener(evt, stopEvt, true);

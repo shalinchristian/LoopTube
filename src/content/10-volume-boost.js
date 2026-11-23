@@ -1,10 +1,10 @@
-// Volume boost through Web Audio. The pipeline is only built once the user goes above 100%,
-// so normal playback never passes through an AudioContext.
+// volume boost using Web Audio. it's only set up once you go above 100%,
+// so normal playback doesn't go through an AudioContext at all
 let activePipeline = null;
 
-// Soft ceiling after the limiter. It is linear up to 0.85 and then rounds off towards 0.99, so
-// whatever the compressor lets through never goes past full scale and never hard-clips. The
-// shaper's input is halved first, so the curve covers peaks up to twice full scale.
+// soft limit after the compressor. straight up to 0.85, then it curves towards 0.99,
+// so the sound never goes past full volume and never clips. the input is halved first
+// so the curve can handle peaks up to 2x
 const CEILING_RANGE = 2;
 let ceilingCurve = null;
 function getCeilingCurve() {
@@ -29,7 +29,7 @@ function buildPipeline(vid) {
     const ceiling = ctx.createWaveShaper();
     ceiling.oversample = '2x';
 
-    // Gain first, then the limiter and the soft ceiling, so boosted peaks are caught before they clip.
+    // gain first, then the compressor and the soft limit, so loud peaks get caught before clipping
     source.connect(gainNode);
     gainNode.connect(compressor);
     compressor.connect(ceilingIn);
@@ -40,7 +40,7 @@ function buildPipeline(vid) {
 }
 
 function closeStalePipeline(vid) {
-    // YouTube sometimes swaps the <video> element; free the old context instead of leaking it.
+    // youtube sometimes replaces the <video>, close the old context so it doesn't leak
     if (activePipeline && activePipeline.video !== vid && !activePipeline.video.isConnected) {
         activePipeline.ctx.close().catch(() => {});
         activePipeline = null;
@@ -55,8 +55,8 @@ function applyVolumeBoost() {
 
     const multiplier = state.volumeLevel / 100;
 
-    // A media element can only be routed into Web Audio once, so an existing pipeline is kept
-    // and simply set back to neutral when the boost is turned down.
+    // a media element can only be hooked into Web Audio once, so we keep the pipeline
+    // and just set it back to normal when the boost is turned down
     if (!vid._audioPipeline) {
         if (multiplier <= 1) return;
         try {
@@ -72,9 +72,9 @@ function applyVolumeBoost() {
 
     if (multiplier > 1) {
         p.gainNode.gain.value = multiplier;
-        // Tuned with offline renders of loud material (a 0.9 sine and dense music): 150/200/350%
-        // come out 1.6-2.0 dB (sine) and 2.6-4.8 dB (music) louder than 100%, with no sample
-        // above 0.99. The compressor's own make-up gain does part of the lifting.
+        // tuned by testing with loud audio (a sine wave and heavy music). 150/200/350% ends up
+        // about 1.6-2 dB louder for the sine and 2.6-4.8 dB for music, and nothing goes over 0.99.
+        // the compressor's makeup gain does some of the work
         p.compressor.threshold.value = -1;
         p.compressor.knee.value = 6;
         p.compressor.ratio.value = 12;
@@ -83,7 +83,7 @@ function applyVolumeBoost() {
         p.ceilingIn.gain.value = 1 / CEILING_RANGE;
         p.ceiling.curve = getCeilingCurve();
     } else {
-        // At 100% the chain is neutral: unity gain, a compressor that does nothing and no ceiling.
+        // at 100% it's all neutral: gain 1, compressor does nothing, no limit
         p.gainNode.gain.value = 1;
         p.compressor.threshold.value = 0;
         p.compressor.ratio.value = 1;

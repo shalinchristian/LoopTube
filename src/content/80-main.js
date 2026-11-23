@@ -19,7 +19,7 @@ function stop() {
     state.enabled = false;
     state.started = false;
     state.scheduled = false;
-    // Background play is not stopped here: disabling the loop button only removes the button.
+    // don't stop background play here, turning off the loop button only removes the button
 
     document.removeEventListener('keydown', handleKeydown, true);
     window.removeEventListener('yt-navigate-finish', handleNavigation);
@@ -36,7 +36,7 @@ function stop() {
     state.adObserver = null;
     state.observedTarget = null;
 
-    // Volume boost is not reset here: disabling the loop button only removes the button.
+    // don't reset the volume boost here, turning off the loop button only removes the button
 
     getButton()?.remove();
     resetCache();

@@ -56,7 +56,7 @@ async function loadState() {
     volumeLabel.textContent = `${data[VOLUME_KEY]}%`;
 }
 
-// Loop Toggle
+// loop toggle
 checkbox.addEventListener('change', async () => {
     const enabled = checkbox.checked;
 
@@ -64,16 +64,16 @@ checkbox.addEventListener('change', async () => {
     await notifyCurrentTab({ action: 'toggleExtension', enabled: enabled });
 });
 
-// Live UI update while dragging
+// update the ui live while dragging
 volumeSlider.addEventListener('input', (e) => {
     volumeLabel.textContent = `${e.target.value}%`;
 });
 
-// Save and apply when dragging stops
+// save and apply when you let go
 volumeSlider.addEventListener('change', async (e) => {
     const vol = parseInt(e.target.value, 10);
     const remember = rememberBox.checked;
-    // A remembered volume belongs to this video only, so it doesn't change the global level.
+    // a remembered volume is only for this video, so the global level stays the same
     if (!remember) await storageSet({ [VOLUME_KEY]: vol });
     await notifyCurrentTab({ action: 'updateVolume', volume: vol, remember });
 });
@@ -113,7 +113,7 @@ function render(status) {
     tickSleep();
 }
 
-// Live countdown for the sleep timer, updated every second while the popup is open.
+// sleep timer countdown, updates every second while the popup is open
 let sleepEndsAt = 0;
 function tickSleep() {
     const left = Math.round((sleepEndsAt - Date.now()) / 1000);
@@ -137,7 +137,7 @@ speedSelect.addEventListener('change', () => send({ action: 'setSpeed', rate: sp
 sleepSelect.addEventListener('change', () => send({ action: 'setSleep', minutes: sleepSelect.value }));
 rememberBox.addEventListener('change', () => send({ action: 'rememberVolume', on: rememberBox.checked }));
 
-// Floating button on/off (on by default)
+// floating button on/off (on by default)
 const fabBox = document.getElementById('fab');
 const fabOptions = document.getElementById('fabOptions');
 function renderFab(on) {
@@ -150,7 +150,7 @@ fabBox.addEventListener('change', () => {
     storageSet({ [FAB_KEY]: fabBox.checked });
 });
 
-// Floating button size: 40, 52 or 64 px (52 by default). The content script reads it from storage.
+// floating button size: 40, 52 or 64 px (52 default). the content script reads it from storage
 const FAB_SIZE_KEY = 'fabSize';
 const FAB_SIZES = [40, 52, 64];
 const sizeButtons = [...document.querySelectorAll('#fabSize button')];
@@ -167,7 +167,7 @@ for (const b of sizeButtons) {
     });
 }
 
-// Which tools appear in the floating menu. A missing item counts as on.
+// which tools show in the floating menu. if an item is missing it counts as on
 const MENU_ITEMS_KEY = 'menuItems';
 const MENU_ITEM_IDS = ['loop', 'volume', 'ab', 'speed', 'sleep'];
 const menuToggle = document.getElementById('menuToggle');
@@ -212,13 +212,13 @@ menuToggle.addEventListener('click', () => {
     menuPanel.inert = !open;
 });
 
-// The uBlock tip only shows once the content script has seen an ad (it sets adSeen).
+// the uBlock tip only shows after the content script has seen an ad (it sets adSeen)
 const AD_SEEN_KEY = 'adSeen';
 const ublockNote = document.getElementById('ublockNote');
 function renderAdSeen(seen) { ublockNote.hidden = seen !== true; }
 storageGet({ [AD_SEEN_KEY]: false }).then((d) => renderAdSeen(d[AD_SEEN_KEY]));
 
-// Keep the popup in sync if storage changes while it is open.
+// keep the popup updated if storage changes while it's open
 api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes[AD_SEEN_KEY]) renderAdSeen(changes[AD_SEEN_KEY].newValue);
@@ -227,7 +227,7 @@ api.storage.onChanged.addListener((changes, area) => {
     if (changes[FAB_KEY]) renderFab(changes[FAB_KEY].newValue !== false);
 });
 
-// Footer links open in a new tab; links inside a popup don't always open on their own.
+// open footer links in a new tab, links in a popup don't always open by themselves
 function openTab(url) {
     const done = () => window.close();
     if (usingBrowserApi) return api.tabs.create({ url }).then(done, done);

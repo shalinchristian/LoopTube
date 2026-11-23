@@ -31,8 +31,8 @@ function scheduleRun() {
     if (!state.enabled || state.scheduled) return;
 
     state.scheduled = true;
-    // requestAnimationFrame callbacks can be dropped (hidden tabs, mobile YouTube page swaps).
-    // If that happens, `scheduled` stays true and the button never comes back, so a timeout backs it up.
+    // requestAnimationFrame can get skipped (hidden tabs, mobile youtube page changes).
+    // then `scheduled` stays true and the button never comes back, so a timeout covers that
     const fire = () => { if (state.scheduled) run(); };
     requestAnimationFrame(fire);
     setTimeout(fire, 250);
@@ -64,7 +64,7 @@ function isTyping(e) {
 function handleKeydown(e) {
     if (isTyping(e) || e.ctrlKey || e.altKey || e.metaKey) return;
 
-    // Plain L is YouTube's own "forward 10 seconds", so LoopTube uses Shift+L.
+    // plain L is youtube's "forward 10 seconds", so we use Shift+L
     if (e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         e.stopPropagation();
@@ -86,8 +86,8 @@ function resetCache() {
         state.adObserver.disconnect();
         state.adObserver = null;
     }
-    // Without this, observeDom() sees the same player and skips re-attaching the ad observer,
-    // so the saved loop isn't put back when an ad ends after a navigation.
+    // without this observeDom() sees the same player and doesn't re-attach the ad observer,
+    // so the loop wasn't restored when an ad ended after navigating
     state.observedTarget = null;
 
     if (state.fullscreenHandler) {

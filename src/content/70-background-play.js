@@ -19,9 +19,9 @@ const bgPlay = {
         this.bindEvents();
         this.startKeepAlive();
 
-        // Like Brave: background play only covers a locked screen or a switched app.
-        // When Firefox closes the page (quit, tab closed, app removed from recents),
-        // pagehide/freeze fire and playback stops instead of being resumed.
+        // like Brave, background play only works for a locked screen or switching apps.
+        // if firefox closes the page (quit, tab closed, app swiped away) pagehide/freeze
+        // fire and playback stops instead of coming back
         this.boundPageClose = () => this.handlePageClose();
         window.addEventListener('pagehide', this.boundPageClose, true);
         document.addEventListener('freeze', this.boundPageClose, true);
@@ -38,7 +38,7 @@ const bgPlay = {
     },
 
     syncState() {
-        // Pass enabled state to the main world via dataset
+        // pass the enabled state to the page script through dataset
         document.documentElement.dataset.bgPlay = String(state.bgPlayEnabled);
     },
     attachVideoListeners(video) {
@@ -80,7 +80,7 @@ const bgPlay = {
         this.videoPlayHandler = null;
     },
     handleEvent(e) {
-        // Leave element blur alone (search box, comments). Only page-level events while playing.
+        // don't touch blur on elements (search box, comments), only page level events while playing
         if (e.target !== window && e.target !== document) return;
         const video = this.attachedVideo || state.video || getVideo();
         if (!video || video.paused) return;
@@ -94,7 +94,7 @@ const bgPlay = {
         if (this.eventsBound) return;
         const evts = ['visibilitychange', 'webkitvisibilitychange', 'blur'];
 
-        // Bind functions directly to preserve references
+        // bind once so we can remove the same functions later
         this.boundHandleEvent = this.handleEvent.bind(this);
         this.boundVisibilitySync = () => {
             if (document.hidden) {
@@ -104,8 +104,8 @@ const bgPlay = {
                     clearTimeout(this.visibilityTimer);
                 }
 
-                // Only a pause in the first moment after leaving is YouTube's own visibility pause.
-                // A later pause (another app or game taking audio, a call) must be respected.
+                // only a pause right after leaving is youtube's own visibility pause.
+                // a later pause (another app, a game, a call) is real and we leave it
                 this.resumedThisHide = false;
                 this.visibilityTimer = setTimeout(() => {
                     this.suspendByVisibility = false;
@@ -153,22 +153,22 @@ const bgPlay = {
 
         this.interval = setInterval(() => {
             if (!state.bgPlayEnabled || this.closing) return;
-            // Only work on video pages.
+            // video pages only
             if (!/^\/(watch|shorts\/)/.test(location.pathname)) { this.wasPlaying = false; return; }
-            // Background play is independent of the loop button toggle, so
-            // find the video ourselves when the loop feature is switched off.
+            // background play doesn't depend on the loop button, so find the video
+            // ourselves when the loop feature is off
             const video = state.video || getVideo();
             if (!video) return;
             this.attachVideoListeners(video);
 
-            // While the app is open, just remember whether it was playing; never touch playback.
+            // app is open: just remember if it was playing, don't touch playback
             if (!document.hidden) {
                 this.wasPlaying = !video.paused;
                 return;
             }
 
-            // In the background, never call play(): YouTube can't see the page hidden while a video
-            // plays, so any pause here comes from the user, a call or another app (a game) and must stick.
+            // in the background never call play(). youtube can't tell the page is hidden while a video
+            // plays, so any pause here is from the user, a call or another app and should stay paused
         }, 800);
     },
 
