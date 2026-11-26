@@ -19,6 +19,11 @@
         </div>
         <div class="divider"></div>
         <div class="row">
+            <label for="bgPlay">Background Play</label>
+            <input id="bgPlay" type="checkbox" class="switch" checked>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
             <label for="fab">Floating Button</label>
             <input id="fab" type="checkbox" class="switch">
         </div>
@@ -68,6 +73,11 @@
             <button id="clearAB" type="button">Clear</button>
         </div>
         <p class="note" id="abLabel"></p>
+        <div class="divider"></div>
+        <div class="row">
+            <label for="rememberAB">Remember for This Video</label>
+            <input id="rememberAB" type="checkbox" class="switch">
+        </div>
     </section>
 
     <h2>Playback</h2>
@@ -85,7 +95,8 @@
         <div class="row">
             <label for="sleep">Sleep Timer</label>
             <select id="sleep">
-                <option value="0">Off</option><option value="15">15 min</option>
+                <option value="0">Off</option><option value="-1">End of video</option>
+                <option value="15">15 min</option>
                 <option value="30">30 min</option><option value="45">45 min</option>
                 <option value="60">1 hr</option><option value="90">1.5 hr</option>
             </select>

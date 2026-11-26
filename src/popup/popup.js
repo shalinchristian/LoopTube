@@ -2,10 +2,12 @@ const api = globalThis.browser || chrome;
 const usingBrowserApi = typeof globalThis.browser !== 'undefined';
 
 const ENABLED_KEY = 'looptubeEnabled';
+const BG_PLAY_KEY = 'looptubeBgPlay';
 const VOLUME_KEY = 'looptubeVolume';
 const FAB_KEY = 'looptubeFab';
 
 const checkbox = document.getElementById('enabled');
+const bgPlayCheckbox = document.getElementById('bgPlay');
 const volumeSlider = document.getElementById('volumeSlider');
 const volumeLabel = document.getElementById('volumeLabel');
 
@@ -50,8 +52,9 @@ async function notifyCurrentTab(messagePayload) {
 }
 
 async function loadState() {
-    const data = await storageGet({ [ENABLED_KEY]: true, [VOLUME_KEY]: 100 });
+    const data = await storageGet({ [ENABLED_KEY]: true, [BG_PLAY_KEY]: true, [VOLUME_KEY]: 100 });
     checkbox.checked = Boolean(data[ENABLED_KEY]);
+    if (bgPlayCheckbox) bgPlayCheckbox.checked = data[BG_PLAY_KEY] !== false;
     volumeSlider.value = data[VOLUME_KEY];
     volumeLabel.textContent = `${data[VOLUME_KEY]}%`;
 }
@@ -63,6 +66,14 @@ checkbox.addEventListener('change', async () => {
     await storageSet({ [ENABLED_KEY]: enabled });
     await notifyCurrentTab({ action: 'toggleExtension', enabled: enabled });
 });
+
+if (bgPlayCheckbox) {
+    bgPlayCheckbox.addEventListener('change', async () => {
+        const enabled = bgPlayCheckbox.checked;
+        await storageSet({ [BG_PLAY_KEY]: enabled });
+        await notifyCurrentTab({ action: 'toggleBgPlay', enabled });
+    });
+}
 
 // update the ui live while dragging
 volumeSlider.addEventListener('input', (e) => {
@@ -79,6 +90,7 @@ volumeSlider.addEventListener('change', async (e) => {
 });
 
 const rememberBox = document.getElementById('rememberVolume');
+const rememberABBox = document.getElementById('rememberAB');
 const abLabel = document.getElementById('abLabel');
 const speedSelect = document.getElementById('speed');
 const sleepSelect = document.getElementById('sleep');
@@ -105,6 +117,7 @@ function render(status) {
     speedSelect.value = speed;
 
     rememberBox.checked = status.volumeRemembered;
+    if (rememberABBox) rememberABBox.checked = Boolean(status.abRemembered);
     volumeSlider.value = status.volume;
     volumeLabel.textContent = status.volume + '%';
 
@@ -116,6 +129,10 @@ function render(status) {
 // sleep timer countdown, updates every second while the popup is open
 let sleepEndsAt = 0;
 function tickSleep() {
+    if (sleepEndsAt === -1) {
+        sleepLabel.textContent = 'Pausing at video end';
+        return;
+    }
     const left = Math.round((sleepEndsAt - Date.now()) / 1000);
     if (!sleepEndsAt || left <= 0) {
         sleepLabel.textContent = '';
@@ -124,7 +141,8 @@ function tickSleep() {
     }
     sleepLabel.textContent = 'Pausing in ' + formatTime(left);
 }
-setInterval(tickSleep, 1000);
+const sleepInterval = setInterval(tickSleep, 1000);
+window.addEventListener('pagehide', () => clearInterval(sleepInterval), { once: true });
 
 async function send(payload) {
     render(await notifyCurrentTab(payload));
@@ -136,6 +154,9 @@ document.getElementById('clearAB').addEventListener('click', () => send({ action
 speedSelect.addEventListener('change', () => send({ action: 'setSpeed', rate: speedSelect.value }));
 sleepSelect.addEventListener('change', () => send({ action: 'setSleep', minutes: sleepSelect.value }));
 rememberBox.addEventListener('change', () => send({ action: 'rememberVolume', on: rememberBox.checked }));
+if (rememberABBox) {
+    rememberABBox.addEventListener('change', () => send({ action: 'rememberAB', on: rememberABBox.checked }));
+}
 
 // floating button on/off (on by default)
 const fabBox = document.getElementById('fab');
@@ -225,6 +246,7 @@ api.storage.onChanged.addListener((changes, area) => {
     if (changes[MENU_ITEMS_KEY]) renderMenuItems(changes[MENU_ITEMS_KEY].newValue);
     if (changes[FAB_SIZE_KEY]) renderSize(Number(changes[FAB_SIZE_KEY].newValue));
     if (changes[FAB_KEY]) renderFab(changes[FAB_KEY].newValue !== false);
+    if (changes[BG_PLAY_KEY] && bgPlayCheckbox) bgPlayCheckbox.checked = changes[BG_PLAY_KEY].newValue !== false;
 });
 
 // open footer links in a new tab, links in a popup don't always open by themselves

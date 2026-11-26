@@ -9,6 +9,7 @@ function getSavedLoop(id) {
 // only videos with loop on get saved, and the list has a max size
 function saveLoop() {
     if (!state.enabled || state.ignoringLoopChange || !state.video || !state.videoId || isAdShowing()) return;
+    if (state.wasAdShowing || Date.now() < state.suppressLoopSaveUntil) return;
     // on mobile the same <video> is reused, and youtube can reset loop after the url changes
     // but before we notice. don't save that reset under the old video's id
     if (getVideoId() !== state.videoId) return;
@@ -57,6 +58,7 @@ function setLoop(val, shouldSave) {
     updateButton();
 
     if (!shouldSave) {
+        state.suppressLoopSaveUntil = Date.now() + 250;
         requestAnimationFrame(() => {
             state.ignoringLoopChange = false;
         });

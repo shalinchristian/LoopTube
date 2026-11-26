@@ -12,16 +12,38 @@ function handleAds() {
 
     if (state.wasAdShowing && !adShowing && state.video) {
         setLoop(getSavedLoop(state.videoId), false);
+        if (typeof extras !== 'undefined' && extras.applySavedSpeed) extras.applySavedSpeed();
+        if (typeof extras !== 'undefined' && extras.sleepMinutes === -1 && extras.rearmSleepEnd) extras.rearmSleepEnd();
     }
 
     state.wasAdShowing = adShowing;
 }
 
+function buttonIsInPlace() {
+    const btn = getButton();
+    if (!btn || !btn.isConnected || !btn._isLoopTubeBtn) return false;
+    if (isMobile) {
+        const player = document.querySelector('.html5-video-player') || document.querySelector('ytm-mobile-video-player-ui')?.parentElement;
+        return Boolean(player && btn.parentNode === player);
+    }
+    const controls = getControls();
+    return Boolean(controls && btn.parentNode === controls);
+}
+
 function run() {
     state.scheduled = false;
+    if (state.runTimer) {
+        clearTimeout(state.runTimer);
+        state.runTimer = null;
+    }
     if (!state.enabled) return;
 
     observeDom();
+    const currentId = isVideoPage() ? getVideoId() : '';
+    if (state.video && state.video.isConnected && state.videoId === currentId && getVideo() === state.video && buttonIsInPlace()) {
+        handleAds();
+        return;
+    }
     refreshVideo();
     ensureButton();
     handleAds();
@@ -33,9 +55,15 @@ function scheduleRun() {
     state.scheduled = true;
     // requestAnimationFrame can get skipped (hidden tabs, mobile youtube page changes).
     // then `scheduled` stays true and the button never comes back, so a timeout covers that
-    const fire = () => { if (state.scheduled) run(); };
+    const fire = () => {
+        if (state.runTimer) {
+            clearTimeout(state.runTimer);
+            state.runTimer = null;
+        }
+        if (state.scheduled) run();
+    };
     requestAnimationFrame(fire);
-    setTimeout(fire, 250);
+    state.runTimer = setTimeout(fire, 250);
 }
 
 function observeDom() {
@@ -81,6 +109,11 @@ function resetCache() {
     state.videoId = '';
     state.wasAdShowing = false;
     clearTimeout(state.retryTimeout);
+    if (state.runTimer) {
+        clearTimeout(state.runTimer);
+        state.runTimer = null;
+    }
+    state.scheduled = false;
 
     if (state.adObserver) {
         state.adObserver.disconnect();

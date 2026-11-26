@@ -71,3 +71,8 @@ function getVideoId() {
     return url.searchParams.get('v') || url.pathname;
 }
 
+function isVideoPage() {
+    const path = location.pathname;
+    return path === '/watch' || path.startsWith('/shorts/');
+}
+

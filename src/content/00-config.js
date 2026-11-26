@@ -3,6 +3,8 @@ const usingBrowserApi = typeof globalThis.browser !== 'undefined';
 
 const BUTTON_ID = 'looptube-btn';
 const ENABLED_KEY = 'looptubeEnabled';
+const BG_PLAY_KEY = 'looptubeBgPlay';
+const SPEED_KEY = 'looptubeSpeed';
 const VIDEO_KEY_PREFIX = 'looptube:video:';
 const MOBILE_ACTIVATION_DEDUPE_MS = 350;
 const isMobile = location.hostname.includes('m.youtube.com');
@@ -14,8 +16,9 @@ const LOOP_RESTORE_EVENTS = ['loadstart', 'loadedmetadata', 'loadeddata', 'playi
 const SAW_AD_KEY = 'adSeen'; // only suggest uBlock Origin to people who actually get ads
 const state = {
     enabled: true,
-    bgPlayEnabled: true, // background play stays on even if the loop button is off
+    bgPlayEnabled: true, // persisted setting; stays on even if the loop button is off
     volumeLevel: 100,
+    speed: 1,
     player: null,
     video: null,
     controls: null,
@@ -23,10 +26,12 @@ const state = {
     wasAdShowing: false,
     sawAdSaved: false,
     ignoringLoopChange: false,
+    suppressLoopSaveUntil: 0,
     switchedAt: 0,
     loopRestoreVideo: null,
     loopRestoreHandler: null,
     scheduled: false,
+    runTimer: null,
     started: false,
     observedTarget: null,
     domObserver: null,
@@ -46,4 +51,3 @@ function storageGet(defaults) {
         api.storage.local.get(defaults, res);
     });
 }
-

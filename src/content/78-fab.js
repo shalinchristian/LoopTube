@@ -7,7 +7,7 @@ const FAB_ITEMS_KEY = 'menuItems';
 const FAB_ITEMS = ['loop', 'volume', 'ab', 'speed', 'sleep'];
 const FAB_SIZES = [[40, 'Small'], [52, 'Medium'], [64, 'Large']];
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const SLEEPS = [[0, 'Off'], [15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1.5h']];
+const SLEEPS = [[0, 'Off'], [-1, 'Video end'], [15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1.5h']];
 // the row under the title with the like button. the floating button never sits above it
 const FAB_LIKE_ROW = 'ytm-slim-video-action-bar-renderer, ytd-watch-metadata #actions';
 const fabReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -48,7 +48,7 @@ const FAB_CSS = `
 .fab {
   position: fixed; left: 0; top: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  cursor: pointer; touch-action: none; user-select: none; z-index: 2147483000;
+  cursor: pointer; touch-action: none; user-select: none; z-index: 2147483001;
   opacity: 0.75; transition: opacity .2s; will-change: transform;
 }
 .fab.open, .fab.held, .fab:focus-visible { opacity: 1; }
@@ -58,7 +58,7 @@ const FAB_CSS = `
 .fab img { width: 69%; height: 69%; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45)); pointer-events: none; -webkit-user-drag: none; }
 .fab .lift { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 14px 32px rgba(0,0,0,0.42); opacity: 0; pointer-events: none; }
 .panel {
-  position: fixed; z-index: 2147483001; padding: 16px; border-radius: 22px;
+  position: fixed; z-index: 2147483000; padding: 16px; border-radius: 22px;
   display: none; flex-direction: column; gap: 12px; font-size: 13px;
   overflow-y: auto; overscroll-behavior: contain; will-change: transform, opacity;
 }
@@ -226,6 +226,7 @@ const fab = {
     host: null, root: null, btn: null, panel: null, els: {}, sections: {},
     enabled: true, pos: null, size: 52, items: null, ticker: null,
     side: 'right', cyPref: 0, isOpen: false, natH: 0, panelY: 0,
+    lastViewportH: innerHeight, lastHiddenState: null,
     drag: null, samples: [], draggedAt: 0, running: false, last: 0,
     pushedState: false, ignorePop: false, eatClickUntil: 0,
     fx: new FabSpring(300, 24, 0.3), fy: new FabSpring(300, 26, 0.3),
@@ -287,10 +288,11 @@ const fab = {
         s.volume = this.h('div');
         const vr = this.h('div', 'row');
         e.volLabel = this.h('span', 'value', '100%');
+        e.volRemember = this.h('button', 'chip', 'Remember');
         vr.append(this.h('span', 'label', 'Volume boost'), e.volLabel);
         e.vol = this.h('input');
         Object.assign(e.vol, { type: 'range', min: 100, max: 350, step: 10, value: 100 });
-        s.volume.append(vr, e.vol);
+        s.volume.append(vr, e.vol, e.volRemember);
         p.append(s.volume);
 
         s.ab = this.h('div');
@@ -300,7 +302,8 @@ const fab = {
         e.a = this.h('button', 'chip', 'Set A');
         e.b = this.h('button', 'chip', 'Set B');
         e.clear = this.h('button', 'chip', 'Clear');
-        abChips.append(e.a, e.b, e.clear);
+        e.abRemember = this.h('button', 'chip', 'Remember');
+        abChips.append(e.a, e.b, e.clear, e.abRemember);
         ar.append(abChips);
         e.abNote = this.h('div', 'note');
         s.ab.append(ar, e.abNote);
@@ -347,11 +350,18 @@ const fab = {
         e.vol.addEventListener('change', () => {
             state.volumeLevel = parseInt(e.vol.value, 10);
             applyVolumeBoost();
-            api.storage.local.set({ [VOLUME_KEY]: state.volumeLevel });
+            if (extras.volumeRemembered) extras.rememberVolume(true);
+            else api.storage.local.set({ [VOLUME_KEY]: state.volumeLevel });
+        });
+        e.volRemember.addEventListener('click', () => {
+            extras.rememberVolume(!extras.volumeRemembered).then(() => this.refresh());
         });
         e.a.addEventListener('click', () => { extras.setAB('a'); this.refresh(); });
         e.b.addEventListener('click', () => { extras.setAB('b'); this.refresh(); });
         e.clear.addEventListener('click', () => { extras.setAB('clear'); this.refresh(); });
+        e.abRemember.addEventListener('click', () => {
+            extras.saveABMemory(!extras.abRemembered).then(() => this.refresh());
+        });
         e.speeds.addEventListener('click', (ev) => {
             const v = ev.target.dataset && ev.target.dataset.v;
             if (v) { extras.setSpeed(v); this.refresh(); }
@@ -419,9 +429,9 @@ const fab = {
         // screen off or app in the background: stop the panel timers and animations so
         // nothing keeps waking the page while audio plays. they start again when you come back.
         // with background play on, the page script blocks the real visibilitychange and sends
-        // 'looptube-visibility' instead. document.hidden here is still the real value
-        document.addEventListener('visibilitychange', () => this.onVisibility());
-        document.addEventListener('looptube-visibility', () => this.onVisibility());
+        // 'looptube-visibility' with the real hidden flag (document.hidden may be faked)
+        document.addEventListener('visibilitychange', (ev) => this.onVisibility(ev));
+        document.addEventListener('looptube-visibility', (ev) => this.onVisibility(ev));
         document.addEventListener('fullscreenchange', () => this.sync());
         // locking the screen can resize the viewport (landscape video, portrait lock screen).
         // do layout once per frame max and skip it while hidden, onVisibility catches up
@@ -429,7 +439,16 @@ const fab = {
         window.addEventListener('resize', () => {
             if (resizeQueued || document.hidden) return;
             resizeQueued = true;
-            fabNextFrame(() => { resizeQueued = false; if (!document.hidden) { this.dock(true); this.layoutPanel(); } });
+            fabNextFrame(() => {
+                resizeQueued = false;
+                if (document.hidden) return;
+                if (this.lastViewportH && innerHeight) {
+                    this.cyPref = (this.cyPref / this.lastViewportH) * innerHeight;
+                }
+                this.lastViewportH = innerHeight;
+                this.dock(true);
+                this.layoutPanel();
+            });
         });
         let scrollQueued = false;
         window.addEventListener('scroll', () => {
@@ -554,11 +573,11 @@ const fab = {
         }
         const sp = Math.hypot(vx, vy);
         if (sp > 2600) { vx *= 2600 / sp; vy *= 2600 / sp; }
-        const projX = this.fx.x + vx * 0.1, mid = innerWidth / 2;
+        const projX = d.tx + vx * 0.1, mid = innerWidth / 2;
         // exactly in the middle goes back to the side it came from
         if (Math.abs(projX - mid) >= 1.5) this.side = projX < mid ? 'left' : 'right';
         const z = this.zone();
-        this.cyPref = fabClamp(this.fy.x + vy * 0.12, z.minCy, z.maxCy);
+        this.cyPref = fabClamp(d.ty + vy * 0.12, z.minCy, z.maxCy);
         if (fabReducedMotion.matches) { this.fx.jump(this.edgeX(this.side)); this.fy.jump(this.cyPref); } else {
             this.fx.set(this.edgeX(this.side), vx);
             this.fy.set(this.cyPref, vy * 0.6);
@@ -694,9 +713,9 @@ const fab = {
         this.refresh();
         this.panel.classList.add('show');
         this.btn.classList.add('open');
-        this.panelY = this.fy.to;
+        this.panelY = this.fy.x;
         this.measure();
-        this.layoutPanel(this.fy.to);
+        this.layoutPanel(this.fy.x);
         this.panel.scrollTop = 0;
         fabPanelAnim.open(this.animCtx());
         clearInterval(this.ticker);
@@ -739,8 +758,14 @@ const fab = {
         this.panel.classList.remove('show');
     },
 
-    onVisibility() {
-        if (document.hidden) {
+    onVisibility(e) {
+        const hidden = (e && e.type === 'looptube-visibility' && e.detail && typeof e.detail.hidden === 'boolean')
+            ? e.detail.hidden
+            : document.hidden;
+        if (this.lastHiddenState === hidden) return;
+        this.lastHiddenState = hidden;
+
+        if (hidden) {
             clearInterval(this.ticker);
             this.ticker = null;
             fabPanelAnim.finish(true);
@@ -759,6 +784,13 @@ const fab = {
     },
 
     tickSleep() {
+        if (extras.sleepEndsAt === -1) {
+            this.els.sleepNote.textContent = 'Pausing at video end';
+            for (const c of this.els.sleeps.children) {
+                c.classList.toggle('on', Number(c.dataset.v) === -1);
+            }
+            return;
+        }
         const left = Math.round((extras.sleepEndsAt - Date.now()) / 1000);
         this.els.sleepNote.textContent = extras.sleepEndsAt && left > 0 ? 'Pausing in ' + formatClock(left) : '';
         for (const c of this.els.sleeps.children) {
@@ -774,12 +806,14 @@ const fab = {
         this.btn.classList.toggle('looping', looping);
         e.vol.value = state.volumeLevel;
         e.volLabel.textContent = state.volumeLevel + '%';
+        e.volRemember.classList.toggle('on', extras.volumeRemembered);
         const a = extras.abStart, b = extras.abEnd;
         e.a.classList.toggle('on', a !== null);
         e.b.classList.toggle('on', b !== null);
+        e.abRemember.classList.toggle('on', extras.abRemembered);
         e.abNote.textContent = a === null && b === null ? 'Set A and B to repeat part of the video.'
             : 'A ' + (a === null ? '--' : formatClock(a)) + '  ·  B ' + (b === null ? '--' : formatClock(b));
-        const rate = vid ? vid.playbackRate : 1;
+        const rate = vid ? vid.playbackRate : state.speed;
         for (const c of e.speeds.children) c.classList.toggle('on', Number(c.dataset.v) === rate);
         this.tickSleep();
     },

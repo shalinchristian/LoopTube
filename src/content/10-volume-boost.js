@@ -96,3 +96,14 @@ function applyVolumeBoost() {
         p.ctx.resume().catch(() => {});
     }
 }
+
+function resumeVolumePipeline() {
+    const p = activePipeline;
+    if (p && p.ctx.state === 'suspended') p.ctx.resume().catch(() => {});
+}
+
+function suspendVolumePipeline() {
+    const p = activePipeline;
+    if (p && p.ctx.state === 'running') p.ctx.suspend().catch(() => {});
+}
+

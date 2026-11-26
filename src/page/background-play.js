@@ -16,6 +16,9 @@
     // only a page level blur means the user left. blur on a search or comment box still goes to youtube
     const isPageTarget = (t) => t === window || t === document;
 
+    const origHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
+    const reallyHidden = () => Boolean(origHidden && origHidden.get && origHidden.get.call(document));
+
     const props = [
         { prop: 'hidden', activeVal: false },
         { prop: 'webkitHidden', activeVal: false },
@@ -43,28 +46,32 @@
             configurable: true,
             writable: true,
             value: function hasFocus() {
-                return isActive() ? true : origHasFocus.call(this);
+                // Only fake focus while the page is actually hidden/backgrounded
+                return (isActive() && reallyHidden()) ? true : origHasFocus.call(this);
             }
         });
     }
 
-    const origHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
-    const reallyHidden = () => Boolean(origHidden && origHidden.get && origHidden.get.call(document));
     let missedResize = false;
 
+    const flushMissedResize = () => {
+        if (!reallyHidden() && missedResize) {
+            missedResize = false;
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
+        }
+    };
+
     const stopEvt = (e) => {
-        if (e.isTrusted && isPageTarget(e.target) && isActive()) {
+        if (!e.isTrusted || !isPageTarget(e.target)) return;
+        if (isActive()) {
             e.stopImmediatePropagation();
             if (e.type === 'blur') return;
-            // the page never sees the real change, and our content script wouldn't either (same event),
-            // so send a separate signal so it can pause its menu timers
-            document.dispatchEvent(new Event('looptube-visibility'));
-            // back on screen: let youtube redo the layout once for any resize it missed
-            if (!reallyHidden() && missedResize) {
-                missedResize = false;
-                setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
-            }
+            // the page never sees the real change, and neither would looptube's own content
+            // script (same event). so send a separate signal so it can pause its menu timers
+            document.dispatchEvent(new CustomEvent('looptube-visibility', { detail: { hidden: reallyHidden() } }));
         }
+        // Flush even if background play was turned off while the screen was off.
+        if (e.type !== 'blur') flushMissedResize();
     };
 
     // turning the screen off can resize the viewport (screen surface removed, or a portrait
@@ -84,4 +91,40 @@
         window.addEventListener(evt, stopEvt, true);
         document.addEventListener(evt, stopEvt, true);
     });
+
+    // Honor pause/stop from Android's media notification. Screen lock and app switch do not
+    // dispatch these actions, so background play keeps working. Wrap setActionHandler so
+    // YouTube cannot silently replace the handlers after this script runs.
+    const mediaSession = navigator.mediaSession;
+    if (mediaSession && typeof mediaSession.setActionHandler === 'function') {
+        const origSet = mediaSession.setActionHandler.bind(mediaSession);
+        const pauseVideos = () => {
+            document.querySelectorAll('video').forEach((v) => {
+                try { if (!v.paused) v.pause(); } catch (_) { /* ignore */ }
+            });
+        };
+        const wrap = (action, handler) => {
+            if (action === 'pause' || action === 'stop') {
+                origSet(action, (details) => {
+                    try { if (typeof handler === 'function') handler(details); } catch (_) { /* ignore */ }
+                    pauseVideos();
+                });
+                return;
+            }
+            origSet(action, handler);
+        };
+        try {
+            Object.defineProperty(mediaSession, 'setActionHandler', {
+                configurable: true,
+                writable: true,
+                value: function setActionHandler(action, handler) { wrap(action, handler); }
+            });
+        } catch (_) {
+            mediaSession.setActionHandler = function setActionHandler(action, handler) { wrap(action, handler); };
+        }
+        try {
+            wrap('pause', null);
+            wrap('stop', null);
+        } catch (_) { /* some browsers reject unknown actions */ }
+    }
 })();
