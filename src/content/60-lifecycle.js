@@ -47,6 +47,8 @@ function run() {
     refreshVideo();
     ensureButton();
     handleAds();
+    // the video or button may be new, so watch their containers
+    observeDom();
 }
 
 function scheduleRun() {
@@ -66,21 +68,76 @@ function scheduleRun() {
     state.runTimer = setTimeout(fire, 250);
 }
 
-function observeDom() {
-    const target = getPlayer() || document.body;
-    if (!target || target === state.observedTarget) return;
+// the nodes whose direct children we watch. no subtree: youtube changes the player's
+// insides all the time (progress bar, captions, tooltips) and none of that matters here.
+// what matters is a node we rely on being removed or replaced:
+// - the player itself (its parent's children change)
+// - the <video> (its container's children change)
+// - our button (the node it sits in: the player on mobile, the right controls on desktop)
+// - the right controls (the bar that holds them)
+function domWatchTargets(player) {
+    const targets = [player, player.parentNode];
+    const vid = state.video && state.video.isConnected ? state.video : null;
+    if (vid) targets.push(vid.parentNode);
+    const btn = getButton();
+    if (btn && btn.isConnected) targets.push(btn.parentNode);
+    if (!isMobile) {
+        const controls = getControls();
+        if (controls) targets.push(controls, controls.parentNode);
+    }
+    const out = [];
+    for (const t of targets) {
+        if (t && t.nodeType === 1 && t.isConnected && !out.includes(t)) out.push(t);
+    }
+    return out;
+}
 
+function sameTargets(a, b) {
+    return a.length === b.length && a.every((t, i) => t === b[i]);
+}
+
+function disconnectDomObservers() {
     if (state.domObserver) state.domObserver.disconnect();
     if (state.adObserver) state.adObserver.disconnect();
+    state.domObserver = null;
+    state.adObserver = null;
+    state.observedTargets = [];
+}
 
-    state.observedTarget = target;
+function observeDom() {
+    const player = getPlayer();
 
+    if (!player) {
+        // no player yet (home page to video, or the player is still loading). instead of
+        // watching the whole page, check again in a bit while on a video page
+        disconnectDomObservers();
+        clearTimeout(state.playerPollTimer);
+        state.playerPollTimer = null;
+        if (state.enabled && isVideoPage()) state.playerPollTimer = setTimeout(scheduleRun, 750);
+        return;
+    }
+    clearTimeout(state.playerPollTimer);
+    state.playerPollTimer = null;
+
+    // the <video> or the controls can be built inside a node we don't watch (they used to be
+    // caught by a subtree observer). until both are there, check again in a bit
+    if (state.enabled && isVideoPage() && (!state.video || !state.video.isConnected || (!isMobile && !getControls()))) {
+        state.playerPollTimer = setTimeout(scheduleRun, 750);
+    }
+
+    const targets = domWatchTargets(player);
+    if (state.domObserver && sameTargets(targets, state.observedTargets)) return;
+
+    const playerChanged = state.observedTargets[0] !== player || !state.adObserver;
+    if (state.domObserver) state.domObserver.disconnect();
     state.domObserver = new MutationObserver(scheduleRun);
-    state.domObserver.observe(target, { childList: true, subtree: true });
+    for (const t of targets) state.domObserver.observe(t, { childList: true });
+    state.observedTargets = targets;
 
-    if (target === state.player) {
+    if (playerChanged) {
+        if (state.adObserver) state.adObserver.disconnect();
         state.adObserver = new MutationObserver(scheduleRun);
-        state.adObserver.observe(target, { attributes: true, attributeFilter: ['class', 'style'] });
+        state.adObserver.observe(player, { attributes: true, attributeFilter: ['class', 'style'] });
     }
 }
 
@@ -121,7 +178,9 @@ function resetCache() {
     }
     // without this observeDom() sees the same player and doesn't re-attach the ad observer,
     // so the loop wasn't restored when an ad ended after navigating
-    state.observedTarget = null;
+    state.observedTargets = [];
+    clearTimeout(state.playerPollTimer);
+    state.playerPollTimer = null;
 
     if (state.fullscreenHandler) {
         document.removeEventListener('fullscreenchange', state.fullscreenHandler);

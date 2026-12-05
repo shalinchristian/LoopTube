@@ -6,8 +6,11 @@ const FAB_SIZE_KEY = 'fabSize';
 const FAB_ITEMS_KEY = 'menuItems';
 const FAB_ITEMS = ['loop', 'volume', 'ab', 'speed', 'sleep'];
 const FAB_SIZES = [[40, 'Small'], [52, 'Medium'], [64, 'Large']];
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const SLEEPS = [[0, 'Off'], [-1, 'Video end'], [15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1.5h']];
+// quick presets only. the popup has the full range, and any other speed just shows no preset selected
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+// laid out 4 + 3
+const SLEEPS = [[0, 'Off'], [15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1.5h'], [-1, 'Video end']];
+const FAB_RED = '#B92525';
 // the row under the title with the like button. the floating button never sits above it
 const FAB_LIKE_ROW = 'ytm-slim-video-action-bar-renderer, ytd-watch-metadata #actions';
 const fabReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -62,21 +65,48 @@ const FAB_CSS = `
   display: none; flex-direction: column; gap: 12px; font-size: 13px;
   overflow-y: auto; overscroll-behavior: contain; will-change: transform, opacity;
 }
+.panel.glass { background: rgba(18,18,22,0.92); }
 .panel.show { display: flex; }
 .panel > * { flex: none; }
 .off { display: none !important; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .label { opacity: .6; font-weight: 600; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
 .value { font-variant-numeric: tabular-nums; opacity: .9; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sec { display: flex; flex-direction: column; gap: 8px; }
-button.chip {
+.right { display: flex; align-items: center; gap: 8px; flex: none; }
+/* three kinds of control: a switch (Loop), actions (Set A / Set B / Clear), pickers (speed, sleep) */
+button.switch {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit;
+  font: inherit; font-size: 13px; font-weight: 600; padding: 0; cursor: pointer;
+}
+.switch .track { position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; background: rgba(255,255,255,0.22); transition: background .15s; }
+.switch .track i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform .15s; }
+.switch.on .track { background: ${FAB_RED}; }
+.switch.on .track i { transform: translateX(14px); }
+button.pin {
+  display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: rgba(255,255,255,0.55);
+  font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .01em; padding: 3px 2px 3px 6px; border-radius: 6px; cursor: pointer;
+}
+button.pin svg { display: block; flex: none; }
+button.pin svg path { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+button.pin.on { color: #fff; }
+button.pin.on svg path { fill: ${FAB_RED}; stroke: ${FAB_RED}; }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+button.act, button.pick {
   border: 0; background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.92);
-  border-radius: 999px; padding: 7px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  border-radius: 8px; padding: 8px 0; font-size: 12.5px; font-weight: 500; cursor: pointer;
   transition: background .15s, color .15s, transform .1s;
 }
-button.chip:active { transform: scale(0.96); }
-button.chip.on { background: rgba(255,255,255,0.95); color: #000; font-weight: 600; }
+button.act:active, button.pick:active, button.pin:active, button.switch:active { transform: scale(0.96); }
+button.act.on { background: ${FAB_RED}; color: #fff; font-weight: 600; }
+button.act.ghost { background: transparent; color: rgba(255,255,255,0.62); }
+.picks { display: grid; gap: 6px; }
+.picks.speeds { grid-template-columns: repeat(5, 1fr); }
+.picks.sleeps { grid-template-columns: repeat(12, 1fr); }
+.picks.sleeps > :nth-child(-n+4) { grid-column: span 3; }
+.picks.sleeps > :nth-child(n+5) { grid-column: span 4; }
+button.pick { padding: 7px 0; }
+button.pick.on { background: rgba(255,255,255,0.95); color: #000; font-weight: 600; }
 input[type=range] { -moz-appearance: none; appearance: none; width: 100%; height: 4px; margin: 10px 0; border-radius: 2px; background: rgba(255,255,255,0.25); accent-color: #fff; }
 input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.25); }
 input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
@@ -97,14 +127,21 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 :host(.light) .fab.looping { border-color: rgba(0,0,0,0.45); }
 :host(.light) .fab img { filter: drop-shadow(0 1px 1px rgba(0,0,0,0.15)); }
 :host(.light) .fab .lift { box-shadow: 0 14px 32px rgba(0,0,0,0.25); }
-:host(.light) button.chip { background: rgba(0,0,0,0.06); color: #1d1d1f; }
-:host(.light) button.chip.on { background: #1d1d1f; color: #fff; }
+:host(.light) .panel.glass { background: rgba(255,255,255,0.94); }
+:host(.light) button.act, :host(.light) button.pick { background: rgba(0,0,0,0.06); color: #1d1d1f; }
+:host(.light) button.pick.on { background: #1d1d1f; color: #fff; }
+:host(.light) button.act.on { background: ${FAB_RED}; color: #fff; }
+:host(.light) button.act.ghost { background: transparent; color: rgba(29,29,31,0.6); }
+:host(.light) .switch .track { background: rgba(0,0,0,0.18); }
+:host(.light) .switch.on .track { background: ${FAB_RED}; }
+:host(.light) button.pin { color: rgba(29,29,31,0.55); }
+:host(.light) button.pin.on { color: #1d1d1f; }
 :host(.light) input[type=range], :host(.light) input[type=range]::-moz-range-track { background: rgba(0,0,0,0.12); accent-color: #1d1d1f; }
 :host(.light) input[type=range]::-moz-range-progress { background: #1d1d1f; }
 :host(.light) input[type=range]::-moz-range-thumb { background: #1d1d1f; }
 :host(.light) .label, :host(.light) .note { color: #1d1d1f; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .panel.glass { background: rgba(18,18,20,0.96); }
+  .panel.glass { background: rgba(18,18,22,0.97); }
   :host(.light) .panel.glass { background: rgba(255,255,255,0.97); }
 }
 `;
@@ -229,6 +266,7 @@ const fab = {
     lastViewportH: innerHeight, lastHiddenState: null,
     drag: null, samples: [], draggedAt: 0, running: false, last: 0,
     pushedState: false, ignorePop: false, eatClickUntil: 0,
+    bound: false, globalListeners: [], themeObserver: null,
     fx: new FabSpring(300, 24, 0.3), fy: new FabSpring(300, 26, 0.3),
     lift: new FabSpring(700, 42, 0.002), grow: new FabSpring(380, 24, 0.002, 1),
 
@@ -248,17 +286,43 @@ const fab = {
         return img;
     },
 
-    chipRow(list, key) {
-        const row = this.h('div', 'chips');
+    // a row of pickers, `cls` sets the grid
+    pickRow(list, key, cls) {
+        const row = this.h('div', 'picks ' + cls);
         for (const [v, t] of list) {
-            const c = this.h('button', 'chip', t);
+            const c = this.h('button', 'pick', t);
             c.dataset[key] = v;
             row.append(c);
         }
         return row;
     },
 
+    // small bookmark + "Remember" in a section header. on = remembered for this video
+    pin() {
+        const b = this.h('button', 'pin');
+        b.title = 'Remember for this video';
+        b.setAttribute('aria-pressed', 'false');
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 12 12');
+        svg.setAttribute('width', '12');
+        svg.setAttribute('height', '12');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', 'M3 1.5h6v9L6 8.25 3 10.5v-9z');
+        svg.append(path);
+        b.append(svg, this.h('span', null, 'Remember'));
+        return b;
+    },
+
+    // on/off look for a button, plus what a screen reader needs
+    setOn(el, on) {
+        el.classList.toggle('on', on);
+        el.setAttribute(el.getAttribute('role') === 'switch' ? 'aria-checked' : 'aria-pressed', String(on));
+    },
+
     build() {
+        if (this.host) return;
         this.host = this.h('div');
         this.host.id = 'looptube-fab-host';
         this.root = this.host.attachShadow({ mode: 'closed' });
@@ -281,36 +345,43 @@ const fab = {
         brand.append(this.headIcon, this.h('span', 'title', 'LoopTube'));
         head.append(brand);
         this.headRest = brand.lastChild;
-        e.loop = s.loop = this.h('button', 'chip', 'Loop');
+        e.loop = s.loop = this.h('button', 'switch');
+        e.loop.setAttribute('role', 'switch');
+        e.loop.setAttribute('aria-checked', 'false');
+        const track = this.h('span', 'track');
+        track.setAttribute('aria-hidden', 'true');
+        track.append(this.h('i'));
+        e.loop.append(this.h('span', null, 'Loop'), track);
         head.append(e.loop);
         p.append(head);
 
-        s.volume = this.h('div');
+        s.volume = this.h('div', 'sec');
         const vr = this.h('div', 'row');
         e.volLabel = this.h('span', 'value', '100%');
-        e.volRemember = this.h('button', 'chip', 'Remember');
-        vr.append(this.h('span', 'label', 'Volume boost'), e.volLabel);
+        e.volRemember = this.pin();
+        const vright = this.h('span', 'right');
+        vright.append(e.volLabel, e.volRemember);
+        vr.append(this.h('span', 'label', 'Volume boost'), vright);
         e.vol = this.h('input');
         Object.assign(e.vol, { type: 'range', min: 100, max: 350, step: 10, value: 100 });
-        s.volume.append(vr, e.vol, e.volRemember);
+        s.volume.append(vr, e.vol);
         p.append(s.volume);
 
-        s.ab = this.h('div');
+        s.ab = this.h('div', 'sec');
         const ar = this.h('div', 'row');
-        ar.append(this.h('span', 'label', 'A–B loop'));
-        const abChips = this.h('div', 'chips');
-        e.a = this.h('button', 'chip', 'Set A');
-        e.b = this.h('button', 'chip', 'Set B');
-        e.clear = this.h('button', 'chip', 'Clear');
-        e.abRemember = this.h('button', 'chip', 'Remember');
-        abChips.append(e.a, e.b, e.clear, e.abRemember);
-        ar.append(abChips);
+        e.abRemember = this.pin();
+        ar.append(this.h('span', 'label', 'A–B loop'), e.abRemember);
+        const acts = this.h('div', 'actions');
+        e.a = this.h('button', 'act', 'Set A');
+        e.b = this.h('button', 'act', 'Set B');
+        e.clear = this.h('button', 'act ghost', 'Clear');
+        acts.append(e.a, e.b, e.clear);
         e.abNote = this.h('div', 'note');
-        s.ab.append(ar, e.abNote);
+        s.ab.append(ar, acts, e.abNote);
         p.append(s.ab);
 
         s.speed = this.h('div', 'sec');
-        e.speeds = this.chipRow(SPEEDS.map((v) => [v, v + '×']), 'v');
+        e.speeds = this.pickRow(SPEEDS.map((v) => [v, v + '×']), 'v', 'speeds');
         s.speed.append(this.h('span', 'label', 'Speed'), e.speeds);
         p.append(s.speed);
 
@@ -319,14 +390,9 @@ const fab = {
         sl.append(this.h('span', 'label', 'Sleep timer'));
         e.sleepNote = this.h('span', 'value');
         sl.append(e.sleepNote);
-        e.sleeps = this.chipRow(SLEEPS, 'v');
+        e.sleeps = this.pickRow(SLEEPS, 'v', 'sleeps');
         s.sleep.append(sl, e.sleeps);
         p.append(s.sleep);
-
-        const sz = this.h('div', 'sec');
-        e.sizes = this.chipRow(FAB_SIZES, 'size');
-        sz.append(this.h('span', 'label', 'Button size'), e.sizes);
-        p.append(sz);
         this.root.appendChild(p);
         this.fly = this.icon();
         this.fly.className = 'fly';
@@ -334,11 +400,12 @@ const fab = {
 
         this.applyItems();
         this.applySize(this.size, false);
-        this.bind();
+        this.bindElements();
         this.restorePos();
     },
 
-    bind() {
+    // listeners on our own elements. they go away with the elements, so they're added once
+    bindElements() {
         const e = this.els;
         e.loop.addEventListener('click', () => {
             // if the player loop button is off the menu still loops, just without remembering it
@@ -370,12 +437,6 @@ const fab = {
             const v = ev.target.dataset && ev.target.dataset.v;
             if (v !== undefined) { extras.setSleep(v); this.refresh(); }
         });
-        e.sizes.addEventListener('click', (ev) => {
-            const v = Number(ev.target.dataset && ev.target.dataset.size);
-            if (!v || v === this.size) return;
-            this.applySize(v, true);
-            api.storage.local.set({ [FAB_SIZE_KEY]: v });
-        });
 
         // dragging uses pointer events. opening uses click, which still fires even if
         // youtube redraws or steals focus in the middle of a tap
@@ -394,26 +455,44 @@ const fab = {
         b.addEventListener('keydown', (ev) => {
             if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.toggle(); }
         });
+    },
+
+    // page-wide listeners, only while the button is showing on a video page.
+    // unbind() removes all of them, and bind() never adds them twice
+    listen(target, type, fn, opts) {
+        target.addEventListener(type, fn, opts);
+        this.globalListeners.push([target, type, fn, opts]);
+    },
+
+    bind() {
+        if (this.bound) return;
+        this.bound = true;
+        // the page may have changed while we weren't listening
+        this.lastHiddenState = null;
+        if (this.lastViewportH && innerHeight && this.lastViewportH !== innerHeight) {
+            this.cyPref = (this.cyPref / this.lastViewportH) * innerHeight;
+            this.lastViewportH = innerHeight;
+        }
         // tapping anywhere else only closes the panel. the click after it is blocked
         // so the same tap doesn't also pause the video or open a link
-        document.addEventListener('pointerdown', (ev) => {
+        this.listen(document, 'pointerdown', (ev) => {
             if (this.isOpen && !ev.composedPath().includes(this.host)) {
                 this.close();
                 this.eatClickUntil = Date.now() + 600;
             }
         }, true);
-        document.addEventListener('click', (ev) => {
+        this.listen(document, 'click', (ev) => {
             if (Date.now() < this.eatClickUntil && !ev.composedPath().includes(this.host)) {
                 this.eatClickUntil = 0;
                 ev.preventDefault();
                 ev.stopPropagation();
             }
         }, true);
-        document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && this.isOpen) this.close(); }, true);
+        this.listen(document, 'keydown', (ev) => { if (ev.key === 'Escape' && this.isOpen) this.close(); }, true);
         // android back gesture: opening adds a history entry with the same url and state,
         // so going back just closes the panel. it's in the capture phase so it runs before
         // youtube's own listener, which then never gets this popstate
-        window.addEventListener('popstate', (ev) => {
+        this.listen(window, 'popstate', (ev) => {
             if (this.ignorePop) {
                 this.ignorePop = false;
                 ev.stopImmediatePropagation();
@@ -430,13 +509,12 @@ const fab = {
         // nothing keeps waking the page while audio plays. they start again when you come back.
         // with background play on, the page script blocks the real visibilitychange and sends
         // 'looptube-visibility' with the real hidden flag (document.hidden may be faked)
-        document.addEventListener('visibilitychange', (ev) => this.onVisibility(ev));
-        document.addEventListener('looptube-visibility', (ev) => this.onVisibility(ev));
-        document.addEventListener('fullscreenchange', () => this.sync());
+        this.listen(document, 'visibilitychange', (ev) => this.onVisibility(ev));
+        this.listen(document, 'looptube-visibility', (ev) => this.onVisibility(ev));
         // locking the screen can resize the viewport (landscape video, portrait lock screen).
         // do layout once per frame max and skip it while hidden, onVisibility catches up
         let resizeQueued = false;
-        window.addEventListener('resize', () => {
+        this.listen(window, 'resize', () => {
             if (resizeQueued || document.hidden) return;
             resizeQueued = true;
             fabNextFrame(() => {
@@ -451,14 +529,23 @@ const fab = {
             });
         });
         let scrollQueued = false;
-        window.addEventListener('scroll', () => {
+        this.listen(window, 'scroll', () => {
             if (scrollQueued) return;
             scrollQueued = true;
             fabNextFrame(() => { scrollQueued = false; if (!this.drag && !this.running) this.dock(true); this.layoutPanel(); });
         }, { passive: true });
-        new MutationObserver(() => this.applyTheme())
-            .observe(document.documentElement, { attributes: true, attributeFilter: ['dark', 'darker-dark-theme'] });
-        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+        this.themeObserver = new MutationObserver(() => this.applyTheme());
+        this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dark', 'darker-dark-theme'] });
+        this.listen(matchMedia('(prefers-color-scheme: dark)'), 'change', () => this.applyTheme());
+    },
+
+    unbind() {
+        if (!this.bound) return;
+        for (const [target, type, fn, opts] of this.globalListeners) target.removeEventListener(type, fn, opts);
+        this.globalListeners = [];
+        if (this.themeObserver) this.themeObserver.disconnect();
+        this.themeObserver = null;
+        this.bound = false;
     },
 
     // where the button can sit. below the player and like row if the button's column
@@ -641,7 +728,6 @@ const fab = {
         this.size = px;
         if (!this.btn) return;
         this.btn.style.width = this.btn.style.height = px + 'px';
-        for (const c of this.els.sizes.children) c.classList.toggle('on', Number(c.dataset.size) === px);
         if (animate && !fabReducedMotion.matches) { this.grow.jump(old / px); this.grow.set(1); }
         this.dock(!animate);
         if (this.isOpen) this.measure();
@@ -802,15 +888,15 @@ const fab = {
         const e = this.els;
         const vid = extras.video();
         const looping = Boolean(vid && vid.loop);
-        e.loop.classList.toggle('on', looping);
+        this.setOn(e.loop, looping);
         this.btn.classList.toggle('looping', looping);
         e.vol.value = state.volumeLevel;
         e.volLabel.textContent = state.volumeLevel + '%';
-        e.volRemember.classList.toggle('on', extras.volumeRemembered);
+        this.setOn(e.volRemember, extras.volumeRemembered);
         const a = extras.abStart, b = extras.abEnd;
         e.a.classList.toggle('on', a !== null);
         e.b.classList.toggle('on', b !== null);
-        e.abRemember.classList.toggle('on', extras.abRemembered);
+        this.setOn(e.abRemember, extras.abRemembered);
         e.abNote.textContent = a === null && b === null ? 'Set A and B to repeat part of the video.'
             : 'A ' + (a === null ? '--' : formatClock(a)) + '  ·  B ' + (b === null ? '--' : formatClock(b));
         const rate = vid ? vid.playbackRate : state.speed;
@@ -840,12 +926,19 @@ const fab = {
     sync() {
         const onVideo = /^\/(watch|shorts\/)/.test(location.pathname);
         // if every menu item is off there's nothing to open, so hide the button
-        const show = this.enabled && onVideo && !document.fullscreenElement && this.anyItem();
-        if (show && !this.host) { this.build(); }
+        const fullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const show = this.enabled && onVideo && !fullscreen && this.anyItem();
+        if (show) this.build();
         if (!this.host) return;
         if (show && !this.host.isConnected) document.documentElement.appendChild(this.host);
         this.host.style.display = show ? '' : 'none';
-        if (!show) { this.closeNow(); return; }
+        if (!show) {
+            this.closeNow();
+            // nothing on screen, so nothing page-wide should keep running
+            this.unbind();
+            return;
+        }
+        this.bind();
         this.applyTheme();
         this.dock(true);
     }
@@ -867,6 +960,7 @@ storageGet({ [FAB_KEY]: true, [FAB_POS_KEY]: null, [FAB_SIZE_KEY]: 52, [FAB_ITEM
     fab.pos = d[FAB_POS_KEY];
     fab.size = FAB_SIZES.some(([v]) => v === Number(d[FAB_SIZE_KEY])) ? Number(d[FAB_SIZE_KEY]) : 52;
     fab.items = fabReadItems(d[FAB_ITEMS_KEY]);
+    if (isMobile) syncMobileButton();
     if (document.body) fab.sync();
     else window.addEventListener('DOMContentLoaded', () => fab.sync(), { once: true });
 });
@@ -881,11 +975,17 @@ window.addEventListener('state-navigatestart', fabOnNavStart);
 window.addEventListener('yt-navigate-finish', fabOnNav);
 window.addEventListener('state-navigateend', fabOnNav);
 window.addEventListener('popstate', fabOnNav);
+// fullscreen hides the button and unbinds it, so this one has to stay to bring it back
+document.addEventListener('fullscreenchange', fabOnNav);
+document.addEventListener('webkitfullscreenchange', fabOnNav);
 
 api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !fab.items) return;
     if (changes[FAB_KEY]) fab.enabled = Boolean(changes[FAB_KEY].newValue);
     if (changes[FAB_ITEMS_KEY]) { fab.items = fabReadItems(changes[FAB_ITEMS_KEY].newValue); fab.applyItems(); }
     if (changes[FAB_SIZE_KEY] && Number(changes[FAB_SIZE_KEY].newValue) !== fab.size) fab.applySize(FAB_SIZES.some(([v]) => v === Number(changes[FAB_SIZE_KEY].newValue)) ? Number(changes[FAB_SIZE_KEY].newValue) : 52, true);
-    if (changes[FAB_KEY] || changes[FAB_ITEMS_KEY]) fab.sync();
+    if (changes[FAB_KEY] || changes[FAB_ITEMS_KEY]) {
+        fab.sync();
+        if (isMobile) syncMobileButton();
+    }
 });

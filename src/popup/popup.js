@@ -3,11 +3,13 @@ const usingBrowserApi = typeof globalThis.browser !== 'undefined';
 
 const ENABLED_KEY = 'looptubeEnabled';
 const BG_PLAY_KEY = 'looptubeBgPlay';
+const RESUME_KEY = 'looptubeResume';
 const VOLUME_KEY = 'looptubeVolume';
 const FAB_KEY = 'looptubeFab';
 
 const checkbox = document.getElementById('enabled');
 const bgPlayCheckbox = document.getElementById('bgPlay');
+const resumeCheckbox = document.getElementById('resumePlayback');
 const volumeSlider = document.getElementById('volumeSlider');
 const volumeLabel = document.getElementById('volumeLabel');
 
@@ -52,9 +54,11 @@ async function notifyCurrentTab(messagePayload) {
 }
 
 async function loadState() {
-    const data = await storageGet({ [ENABLED_KEY]: true, [BG_PLAY_KEY]: true, [VOLUME_KEY]: 100 });
+    const data = await storageGet({ [ENABLED_KEY]: true, [BG_PLAY_KEY]: true, [RESUME_KEY]: true, [VOLUME_KEY]: 100 });
     checkbox.checked = Boolean(data[ENABLED_KEY]);
     if (bgPlayCheckbox) bgPlayCheckbox.checked = data[BG_PLAY_KEY] !== false;
+    // resume is on unless it was turned off
+    if (resumeCheckbox) resumeCheckbox.checked = data[RESUME_KEY] !== false;
     volumeSlider.value = data[VOLUME_KEY];
     volumeLabel.textContent = `${data[VOLUME_KEY]}%`;
 }
@@ -72,6 +76,14 @@ if (bgPlayCheckbox) {
         const enabled = bgPlayCheckbox.checked;
         await storageSet({ [BG_PLAY_KEY]: enabled });
         await notifyCurrentTab({ action: 'toggleBgPlay', enabled });
+    });
+}
+
+if (resumeCheckbox) {
+    resumeCheckbox.addEventListener('change', async () => {
+        const enabled = resumeCheckbox.checked;
+        await storageSet({ [RESUME_KEY]: enabled });
+        await notifyCurrentTab({ action: 'toggleResume', enabled });
     });
 }
 
@@ -103,21 +115,35 @@ function formatTime(sec) {
     return (h ? h + ':' : '') + mm + ':' + String(r).padStart(2, '0');
 }
 
+function setVideoToolsEnabled(on) {
+    document.getElementById('setA').disabled = !on;
+    document.getElementById('setB').disabled = !on;
+    document.getElementById('clearAB').disabled = !on;
+    rememberBox.disabled = !on;
+    if (rememberABBox) rememberABBox.disabled = !on;
+}
+
 function render(status) {
-    if (!status || !status.ok) {
+    const hasVideo = Boolean(status && status.ok && status.hasVideo);
+    setVideoToolsEnabled(hasVideo);
+
+    if (!hasVideo) {
         abLabel.textContent = 'Open a YouTube video to use these tools.';
-        return;
+        rememberBox.checked = false;
+        if (rememberABBox) rememberABBox.checked = false;
+        if (!(status && status.ok)) return;
+    } else {
+        const a = status.abStart, b = status.abEnd;
+        if (a === null && b === null) abLabel.textContent = 'Set A and B to repeat part of the video.';
+        else abLabel.textContent = 'A ' + (a === null ? '--' : formatTime(a)) + '   B ' + (b === null ? '--' : formatTime(b)) + (a !== null && b !== null ? '   Looping' : '');
+        rememberBox.checked = status.volumeRemembered;
+        if (rememberABBox) rememberABBox.checked = Boolean(status.abRemembered);
     }
-    const a = status.abStart, b = status.abEnd;
-    if (a === null && b === null) abLabel.textContent = 'Set A and B to repeat part of the video.';
-    else abLabel.textContent = 'A ' + (a === null ? '--' : formatTime(a)) + '   B ' + (b === null ? '--' : formatTime(b)) + (a !== null && b !== null ? '   Looping' : '');
 
     const speed = String(status.speed);
     if (![...speedSelect.options].some((o) => o.value === speed)) speedSelect.add(new Option(speed + '\u00d7', speed));
     speedSelect.value = speed;
 
-    rememberBox.checked = status.volumeRemembered;
-    if (rememberABBox) rememberABBox.checked = Boolean(status.abRemembered);
     volumeSlider.value = status.volume;
     volumeLabel.textContent = status.volume + '%';
 
@@ -247,6 +273,7 @@ api.storage.onChanged.addListener((changes, area) => {
     if (changes[FAB_SIZE_KEY]) renderSize(Number(changes[FAB_SIZE_KEY].newValue));
     if (changes[FAB_KEY]) renderFab(changes[FAB_KEY].newValue !== false);
     if (changes[BG_PLAY_KEY] && bgPlayCheckbox) bgPlayCheckbox.checked = changes[BG_PLAY_KEY].newValue !== false;
+    if (changes[RESUME_KEY] && resumeCheckbox) resumeCheckbox.checked = changes[RESUME_KEY].newValue !== false;
 });
 
 // open footer links in a new tab, links in a popup don't always open by themselves

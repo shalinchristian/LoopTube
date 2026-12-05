@@ -4,7 +4,7 @@ const root = path.join(__dirname, '..'), src = path.join(root, 'src'), dist = pa
 fs.rmSync(dist, { recursive: true, force: true }); fs.mkdirSync(dist);
 const dir = path.join(src, 'content');
 const parts = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
-fs.writeFileSync(path.join(dist, 'content.js'), parts.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join(''));
+fs.writeFileSync(path.join(dist, 'content.js'), parts.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n'));
 for (const [from, to] of [['content/style.css','style.css'],['popup/popup.html','popup.html'],['popup/popup.js','popup.js'],['popup/popup.css','popup.css'],['background.js','background.js'],['page/background-play.js','page-background-play.js'],['welcome/welcome.html','welcome.html'],['welcome/welcome.css','welcome.css'],['welcome/welcome.js','welcome.js']])
   fs.copyFileSync(path.join(src, from), path.join(dist, to));
 // version only lives in package.json

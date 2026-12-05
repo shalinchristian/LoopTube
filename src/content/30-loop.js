@@ -1,12 +1,12 @@
+// false until the record for this video has been read, so a restore never uses
+// another video's value
 function getSavedLoop(id) {
-    try {
-        return localStorage.getItem(VIDEO_KEY_PREFIX + id) === 'true';
-    } catch {
-        return false;
-    }
+    const rec = videoStore.peek(id);
+    return Boolean(rec && rec.loop);
 }
 
-// only videos with loop on get saved, and the list has a max size
+// only videos with loop on get saved. the record is shared with A-B, volume and resume,
+// and the store keeps the last MAX_SAVED_LOOPS videos
 function saveLoop() {
     if (!state.enabled || state.ignoringLoopChange || !state.video || !state.videoId || isAdShowing()) return;
     if (state.wasAdShowing || Date.now() < state.suppressLoopSaveUntil) return;
@@ -15,23 +15,10 @@ function saveLoop() {
     if (getVideoId() !== state.videoId) return;
     // loop turning off right after a switch is youtube resetting it, not the user, so never save it
     if (!state.video.loop && Date.now() - state.switchedAt < LOOP_SWITCH_WINDOW_MS) return;
-    try {
-        const key = VIDEO_KEY_PREFIX + state.videoId;
-        let index = JSON.parse(localStorage.getItem(LOOP_INDEX_KEY) || '[]').filter((id) => id !== state.videoId);
-
-        if (state.video.loop) {
-            localStorage.setItem(key, 'true');
-            index.push(state.videoId);
-        } else {
-            localStorage.removeItem(key);
-        }
-
-        while (index.length > MAX_SAVED_LOOPS) {
-            localStorage.removeItem(VIDEO_KEY_PREFIX + index.shift());
-        }
-
-        localStorage.setItem(LOOP_INDEX_KEY, JSON.stringify(index));
-    } catch { }
+    // before this video's record is read, only a change the user made (toggleLoop sets
+    // switchedAt to 0) is saved. anything else is youtube carrying over the last video's loop
+    if (!videoStore.isLoaded(state.videoId) && state.switchedAt !== 0) return;
+    videoStore.update(state.videoId, { loop: state.video.loop ? true : null });
 }
 
 function updateButton() {
@@ -50,6 +37,10 @@ function updateButton() {
 
 function setLoop(val, shouldSave) {
     if (!state.video) return;
+
+    // a restore (not the user) must not turn loop back on while the End of video sleep
+    // timer is waiting for `ended`. the saved preference is left as it is
+    if (val && !shouldSave && typeof extras !== 'undefined' && extras.sleepMinutes === -1) val = false;
 
     state.ignoringLoopChange = !shouldSave;
     state.video.loop = val;
@@ -79,6 +70,9 @@ function toggleLoop() {
     if (!state.enabled || !state.video || isAdShowing()) return;
 
     state.switchedAt = 0; // the user did this, so save it even right after a switch
-    setLoop(!state.video.loop, true);
+    const turnOn = !state.video.loop;
+    // loop on means `ended` never fires, so the user's tap wins over End of video
+    if (turnOn && typeof extras !== 'undefined' && extras.sleepMinutes === -1) extras.cancelEndSleep();
+    setLoop(turnOn, true);
 }
 

@@ -39,10 +39,58 @@ function buildPipeline(vid) {
     return { ctx, source, compressor, gainNode, ceilingIn, ceiling, video: vid };
 }
 
+// at 100% it's all neutral: gain 1, compressor does nothing, no limit
+function setPipelineNeutral(p) {
+    p.gainNode.gain.value = 1;
+    p.compressor.threshold.value = 0;
+    p.compressor.ratio.value = 1;
+    p.compressor.knee.value = 0;
+    p.ceilingIn.gain.value = 1;
+    p.ceiling.curve = null;
+}
+
+// pipelines of old <video>s that are still in the page (shorts, miniplayer). they're
+// suspended, not closed: a closed context can't be reopened, and createMediaElementSource
+// can't be called a second time on that element if we come back to it
+const parkedPipelines = new Set();
+
+function parkPipeline(p) {
+    setPipelineNeutral(p);
+    if (p.ctx.state === 'running') p.ctx.suspend().catch(() => {});
+    // the element's sound goes through this context now, so if youtube plays it again
+    // before we pick it up, wake the context so it isn't silent
+    if (!p.wake) {
+        p.wake = () => {
+            if (p.ctx.state === 'suspended') p.ctx.resume().catch(() => {});
+        };
+        p.video.addEventListener('play', p.wake);
+    }
+    parkedPipelines.add(p);
+}
+
+function unparkPipeline(p) {
+    if (p.wake) {
+        p.video.removeEventListener('play', p.wake);
+        p.wake = null;
+    }
+    parkedPipelines.delete(p);
+}
+
+function closePipeline(p) {
+    unparkPipeline(p);
+    p.ctx.close().catch(() => {});
+    if (p.video && p.video._audioPipeline === p) p.video._audioPipeline = null;
+}
+
+// youtube sometimes swaps the <video>. a removed one gets its context closed, one that's
+// still in the page is parked. the same element on a new video id keeps its pipeline
 function closeStalePipeline(vid) {
-    // youtube sometimes replaces the <video>, close the old context so it doesn't leak
-    if (activePipeline && activePipeline.video !== vid && !activePipeline.video.isConnected) {
-        activePipeline.ctx.close().catch(() => {});
+    for (const p of parkedPipelines) {
+        if (p.video !== vid && !p.video.isConnected) closePipeline(p);
+    }
+    if (activePipeline && activePipeline.video !== vid) {
+        if (activePipeline.video.isConnected) parkPipeline(activePipeline);
+        else closePipeline(activePipeline);
         activePipeline = null;
     }
 }
@@ -61,7 +109,6 @@ function applyVolumeBoost() {
         if (multiplier <= 1) return;
         try {
             vid._audioPipeline = buildPipeline(vid);
-            activePipeline = vid._audioPipeline;
         } catch (e) {
             console.error('LoopTube: volume boost failed to start:', e);
             return;
@@ -69,6 +116,9 @@ function applyVolumeBoost() {
     }
 
     const p = vid._audioPipeline;
+    // coming back to a <video> we already hooked up: reuse its pipeline
+    unparkPipeline(p);
+    activePipeline = p;
 
     if (multiplier > 1) {
         p.gainNode.gain.value = multiplier;
@@ -83,15 +133,10 @@ function applyVolumeBoost() {
         p.ceilingIn.gain.value = 1 / CEILING_RANGE;
         p.ceiling.curve = getCeilingCurve();
     } else {
-        // at 100% it's all neutral: gain 1, compressor does nothing, no limit
-        p.gainNode.gain.value = 1;
-        p.compressor.threshold.value = 0;
-        p.compressor.ratio.value = 1;
-        p.compressor.knee.value = 0;
-        p.ceilingIn.gain.value = 1;
-        p.ceiling.curve = null;
+        setPipelineNeutral(p);
     }
 
+    // never suspend here, even at 100%: the element's sound always goes through this context
     if (p.ctx.state === 'suspended') {
         p.ctx.resume().catch(() => {});
     }

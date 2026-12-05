@@ -50,8 +50,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20p
     flex: 1; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500;
     padding: 6px 0; border-radius: 7px; cursor: pointer; transition: background 0.15s;
 }
-.segmented button:hover { background: var(--card); }
-.segmented button:active { transform: scale(0.97); }
+.segmented button:hover:not(:disabled) { background: var(--card); }
+.segmented button:active:not(:disabled) { transform: scale(0.97); }
+.switch:disabled,
+.segmented button:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+.row:has(input:disabled) label { opacity: 0.4; cursor: default; }
 
 select {
     appearance: none; -moz-appearance: none; border: 0; border-radius: 7px; background: var(--fill); color: var(--text);

@@ -75,11 +75,8 @@ function createMobileButton() {
 
     btn.appendChild(icon);
 
-    btn.addEventListener('pointerdown', absorbMobileButtonEvent);
-    btn.addEventListener('pointerup', activateMobileButton);
-    btn.addEventListener('touchstart', absorbMobileButtonEvent, { passive: false });
-    btn.addEventListener('touchend', activateMobileButton, { passive: false });
-    btn.addEventListener('click', activateMobileButton);
+    // no listeners on the button itself: the window capture handlers in 40-mobile-input.js
+    // take every tap on it first and stop it from reaching the button
 
     return btn;
 }
@@ -157,21 +154,30 @@ function ensureMobileButton() {
 
     updateButton();
 
-    syncMobileFullscreen();
+    syncMobileButton();
 
     if (!state.fullscreenHandler) {
-        state.fullscreenHandler = syncMobileFullscreen;
-        document.addEventListener('fullscreenchange', syncMobileFullscreen);
-        document.addEventListener('webkitfullscreenchange', syncMobileFullscreen);
+        state.fullscreenHandler = syncMobileButton;
+        document.addEventListener('fullscreenchange', syncMobileButton);
+        document.addEventListener('webkitfullscreenchange', syncMobileButton);
     }
 }
 
-function syncMobileFullscreen() {
+// the floating button has a Loop item of its own, so with that on the player overlay
+// button would only be a second loop button
+function mobileButtonSuppressed() {
+    return isMobile && typeof fab !== 'undefined' && Boolean(fab.enabled && fab.items && fab.items.loop);
+}
+
+function syncMobileButton() {
     const btn = getButton();
     if (!btn) return;
     const isFull = !!document.fullscreenElement || !!document.webkitFullscreenElement;
-    btn.style.opacity = isFull ? '0' : '1';
-    btn.style.setProperty('pointer-events', isFull ? 'none' : 'auto', 'important');
+    const hide = isFull || mobileButtonSuppressed();
+    btn.style.opacity = hide ? '0' : '1';
+    btn.style.setProperty('pointer-events', hide ? 'none' : 'auto', 'important');
+    if (hide) btn.style.setProperty('display', 'none', 'important');
+    else btn.style.removeProperty('display');
 }
 
 function watchVideo(vid) {
@@ -227,13 +233,32 @@ function watchVideo(vid) {
         attributeFilter: ['loop']
     });
 
+    // until this video's record is read getSavedLoop() is false, so the last video's loop
+    // is never carried over. once it's read, put the saved value back
     if (!isAdShowing()) {
         setLoop(getSavedLoop(id), false);
+    }
+    if (!videoStore.isLoaded(id)) {
+        videoStore.load(id).then(() => {
+            if (!state.enabled || state.video !== vid || state.videoId !== id || getVideoId() !== id) return;
+            // the user already pressed loop on this video while we were reading
+            if (state.switchedAt === 0 || isAdShowing()) {
+                updateButton();
+                return;
+            }
+            if (vid.loop !== getSavedLoop(id)) setLoop(getSavedLoop(id), false);
+            updateButton();
+        });
     }
 
     // apply the volume settings to the new video
     applyVolumeBoost();
     updateButton();
+    // watchVideo only runs after start(), when every file is loaded
+    resume.sync();
+    // the video may have mounted after the navigation event, when extras found none to bind.
+    // safe to repeat: speed, A-B and sleep bind once per element and it never calls back here
+    extras.applyVideoState();
 }
 
 function refreshVideo() {

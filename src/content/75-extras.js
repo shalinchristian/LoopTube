@@ -1,8 +1,6 @@
 // extra tools: A-B loop, speed, sleep timer and per-video volume.
 // they work from the popup and don't need the loop button
-const VOLUME_MEMORY_PREFIX = 'looptube:volume:';
-const AB_MEMORY_PREFIX = 'looptube:ab:';
-const AB_INDEX_KEY = 'looptube:ab:index';
+// remembered A-B ranges and volumes are saved in the per-video record (05-video-store.js)
 const extras = {
     abStart: null,
     abEnd: null,
@@ -21,6 +19,7 @@ const extras = {
     speedVideo: null,
     speedHandlers: null,
     ignoringRateChange: false,
+    waitingForVideo: false,
 
     video() {
         return state.video || getVideo();
@@ -61,20 +60,40 @@ const extras = {
         if (!vid || !vid.isConnected || vid.paused || this.abStart === null || this.abEnd === null) return;
         if (isAdShowing()) return;
         const remainingSec = this.abEnd - vid.currentTime;
-        const rate = Math.max(0.25, vid.playbackRate || 1);
         if (remainingSec <= 0.05) {
-            vid.currentTime = this.abStart;
+            this.loopBackAB(vid);
             return;
         }
-        const delayMs = Math.max(10, (remainingSec / rate) * 1000);
-        this.abTimer = setTimeout(() => {
-            this.abTimer = null;
-            if (!vid || !vid.isConnected || isAdShowing()) return;
-            if (this.abStart !== null && this.abEnd !== null && vid.currentTime >= this.abEnd - 0.05) {
-                vid.currentTime = this.abStart;
-            }
-            this.scheduleAB(vid);
-        }, delayMs);
+        this.armABTimer(vid, remainingSec / this.abRate(vid));
+    },
+
+    abRate(vid) {
+        return Math.max(0.25, vid.playbackRate || 1);
+    },
+
+    armABTimer(vid, sec) {
+        this.clearABTimer();
+        this.abTimer = setTimeout(() => this.onABTimer(vid), Math.max(10, sec * 1000));
+    },
+
+    onABTimer(vid) {
+        this.abTimer = null;
+        if (!vid || !vid.isConnected || vid.paused || isAdShowing()) return;
+        if (this.abStart === null || this.abEnd === null) return;
+        if (vid.currentTime >= this.abEnd - 0.05) {
+            this.loopBackAB(vid);
+            return;
+        }
+        // fired early (timers aren't exact). no seek happened, so currentTime is right
+        this.scheduleAB(vid);
+    },
+
+    // jump back to A and arm the next timer right away. currentTime can still read the old
+    // position until the seek is applied, so the timer uses the known length A to B.
+    // if the seek lands late, 'seeked' schedules again from the real position
+    loopBackAB(vid) {
+        vid.currentTime = this.abStart;
+        this.armABTimer(vid, (this.abEnd - this.abStart) / this.abRate(vid));
     },
 
     bindAB(vid) {
@@ -95,7 +114,9 @@ const extras = {
                 return;
             }
             if (vid.currentTime >= this.abEnd || vid.currentTime < this.abStart - 1) {
-                vid.currentTime = this.abStart;
+                if (vid.paused) vid.currentTime = this.abStart;
+                else this.loopBackAB(vid);
+                return;
             }
             this.scheduleAB(vid);
         };
@@ -111,8 +132,11 @@ const extras = {
                     this.clearABTimer();
                     return;
                 }
+                // our own seek back to A is still going, currentTime is the old position
+                if (vid.seeking) return;
                 if (vid.currentTime >= this.abEnd || vid.currentTime < this.abStart - 1) {
-                    vid.currentTime = this.abStart;
+                    this.loopBackAB(vid);
+                    return;
                 }
                 if (!this.abTimer && !vid.paused) this.scheduleAB(vid);
             }
@@ -135,41 +159,22 @@ const extras = {
     async saveABMemory(on) {
         const id = this.currentVideoId();
         if (!id) return;
-        this.abRemembered = Boolean(on) && this.abStart !== null && this.abEnd !== null;
-        const key = AB_MEMORY_PREFIX + id;
-        try {
-            let index = JSON.parse(localStorage.getItem(AB_INDEX_KEY) || '[]').filter((item) => item !== id);
-            if (on && this.abStart !== null && this.abEnd !== null) {
-                localStorage.setItem(key, JSON.stringify([this.abStart, this.abEnd]));
-                index.push(id);
-                while (index.length > MAX_SAVED_LOOPS) {
-                    localStorage.removeItem(AB_MEMORY_PREFIX + index.shift());
-                }
-            } else {
-                this.abRemembered = false;
-                localStorage.removeItem(key);
-            }
-            localStorage.setItem(AB_INDEX_KEY, JSON.stringify(index));
-        } catch (_) { /* quota or private mode */ }
+        const keep = Boolean(on) && this.abStart !== null && this.abEnd !== null;
+        this.abRemembered = keep;
+        await videoStore.update(id, { ab: keep ? [this.abStart, this.abEnd] : null });
     },
 
-    restoreABMemory(id, vid) {
-        try {
-            const raw = localStorage.getItem(AB_MEMORY_PREFIX + id);
-            if (!raw) return;
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length === 2 && typeof parsed[0] === 'number' && typeof parsed[1] === 'number') {
-                this.abStart = parsed[0];
-                this.abEnd = parsed[1];
-                this.abRemembered = true;
-                if (vid) this.bindAB(vid);
-            }
-        } catch (_) { /* ignore bad stored data */ }
+    restoreABMemory(rec, vid) {
+        if (!rec || !Array.isArray(rec.ab)) return;
+        this.abStart = rec.ab[0];
+        this.abEnd = rec.ab[1];
+        this.abRemembered = true;
+        if (vid) this.bindAB(vid);
     },
 
     applySavedSpeed() {
         const vid = this.speedVideo || this.video();
-        if (!vid || isAdShowing() || this.ignoringRateChange) return;
+        if (!vid || !state.speedReady || isAdShowing() || this.ignoringRateChange) return;
         if (vid.playbackRate !== state.speed) {
             this.ignoringRateChange = true;
             vid.playbackRate = state.speed;
@@ -186,7 +191,7 @@ const extras = {
         }
 
         const onRateChange = () => {
-            if (isAdShowing() || this.ignoringRateChange) return;
+            if (!state.speedReady || isAdShowing() || this.ignoringRateChange) return;
             const r = vid.playbackRate;
             if (r >= 0.25 && r <= 4 && r !== state.speed) {
                 state.speed = r;
@@ -229,7 +234,11 @@ const extras = {
         }
         this.sleepVideo = null;
         this.sleepEndHandler = null;
-        if (restoreLoop !== false && this.sleepClearedLoop && typeof setLoop === 'function') {
+        // the loop restore below must not see an active End of video timer. every caller
+        // sets the timer fields again right after
+        this.sleepMinutes = 0;
+        // during an ad loop stays off, handleAds() puts the saved loop back when the ad ends
+        if (restoreLoop !== false && this.sleepClearedLoop && typeof setLoop === 'function' && !isAdShowing()) {
             const id = this.currentVideoId() || state.videoId;
             if (id && getSavedLoop(id)) setLoop(true, false);
         }
@@ -247,23 +256,32 @@ const extras = {
         vid.addEventListener('ended', this.sleepEndHandler);
     },
 
-    setSleep(minutes) {
-        this.clearSleepListeners();
+    // the user turned loop on: it follows their tap, End of video is cancelled
+    cancelEndSleep() {
+        if (this.sleepMinutes !== -1) return;
+        this.clearSleepListeners(false);
         this.sleepEndsAt = 0;
         this.sleepMinutes = 0;
+    },
+
+    setSleep(minutes) {
         const m = Number(minutes);
+        // re-arming End of video keeps loop off, anything else gives the saved loop back
+        this.clearSleepListeners(m === -1 ? false : undefined);
+        this.sleepEndsAt = 0;
+        this.sleepMinutes = 0;
         if (!m || (m < 0 && m !== -1)) return;
 
         this.sleepMinutes = m;
 
         if (m === -1) {
             this.sleepEndsAt = -1;
+            // loop is held off from now on, even if an ad already turned it off. cancelling
+            // gives back the saved loop (if there is one)
+            this.sleepClearedLoop = true;
             const vid = this.video();
             if (!vid) return;
-            if (vid.loop && typeof setLoop === 'function') {
-                this.sleepClearedLoop = true;
-                setLoop(false, false);
-            }
+            if (vid.loop && typeof setLoop === 'function') setLoop(false, false);
             this.sleepEndHandler = () => {
                 if (isAdShowing()) return;
                 const current = this.video();
@@ -290,14 +308,8 @@ const extras = {
     async rememberVolume(on) {
         const id = this.currentVideoId();
         if (!id) return;
-        const key = VOLUME_MEMORY_PREFIX + id;
-        if (on) {
-            this.volumeRemembered = true;
-            await api.storage.local.set({ [key]: state.volumeLevel });
-        } else {
-            this.volumeRemembered = false;
-            await api.storage.local.remove(key);
-        }
+        this.volumeRemembered = Boolean(on);
+        await videoStore.update(id, { volume: on ? state.volumeLevel : null });
     },
 
     // on navigation: bind speed/A-B/sleep, then use this video's saved volume or the normal level
@@ -315,30 +327,41 @@ const extras = {
         }
 
         const id = this.currentVideoId();
-        if (!id) {
-            if (this.volumeVideoId) {
-                this.volumeVideoId = '';
-                this.volumeRemembered = false;
-                this.resetAB();
-                const data = await storageGet({ [VOLUME_KEY]: 100 });
-                if (this.currentVideoId()) return;
-                state.volumeLevel = parseInt(data[VOLUME_KEY], 10);
-                applyVolumeBoost();
-            }
-            return;
-        }
         if (id === this.volumeVideoId) return;
 
+        // a new video (or no video): drop the last video's A-B range and remembered volume
+        // right away, then wait for this video's record before restoring anything
         this.volumeVideoId = id;
         this.resetAB();
-        this.restoreABMemory(id, vid);
+        if (this.volumeRemembered) {
+            this.volumeRemembered = false;
+            state.volumeLevel = state.globalVolume;
+            applyVolumeBoost();
+        }
+        if (!id) return;
 
-        const key = VOLUME_MEMORY_PREFIX + id;
-        const data = await storageGet({ [key]: null, [VOLUME_KEY]: 100 });
-        if (this.currentVideoId() !== id) return;
-        this.volumeRemembered = data[key] !== null && data[key] !== undefined;
-        state.volumeLevel = parseInt(this.volumeRemembered ? data[key] : data[VOLUME_KEY], 10);
+        const [rec] = await Promise.all([videoStore.load(id), loadSettings()]);
+        if (this.currentVideoId() !== id || this.volumeVideoId !== id) return;
+        this.restoreABMemory(rec, this.video());
+        this.volumeRemembered = Boolean(rec && rec.volume !== undefined);
+        state.volumeLevel = this.volumeRemembered ? rec.volume : state.globalVolume;
         applyVolumeBoost();
+    },
+
+    // one pending listener at most. media events don't bubble, so it listens in the capture phase
+    waitForVideo() {
+        if (this.waitingForVideo) return;
+        this.waitingForVideo = true;
+        const done = (e) => {
+            if (e && e.target && e.target.tagName !== 'VIDEO') return;
+            document.removeEventListener('loadstart', done, true);
+            document.removeEventListener('loadedmetadata', done, true);
+            this.waitingForVideo = false;
+            this.applyVideoState();
+            if (!this.video() && this.currentVideoId()) this.waitForVideo();
+        };
+        document.addEventListener('loadstart', done, true);
+        document.addEventListener('loadedmetadata', done, true);
     },
 
     // Kept as an alias so any older caller still works.
@@ -349,12 +372,11 @@ const extras = {
     async status() {
         const vid = this.video();
         const id = this.currentVideoId();
-        const key = VOLUME_MEMORY_PREFIX + id;
-        const data = id ? await storageGet({ [key]: null }) : {};
-        this.volumeRemembered = Boolean(id && data[key] !== null && data[key] !== undefined);
+        const rec = id ? await videoStore.load(id) : null;
+        if (id && id === this.volumeVideoId) this.volumeRemembered = Boolean(rec && rec.volume !== undefined);
         return {
             ok: true,
-            hasVideo: Boolean(vid),
+            hasVideo: Boolean(vid && id),
             speed: vid ? vid.playbackRate : state.speed,
             abStart: this.abStart,
             abEnd: this.abEnd,
@@ -383,6 +405,8 @@ const extras = {
 // runs on every youtube navigation, loop button on or off
 function onExtrasNavigation() {
     extras.applyVideoState();
+    // no <video> yet (it mounts a bit later): bind as soon as one loads, even with the loop button off
+    if (!extras.video() && extras.currentVideoId()) extras.waitForVideo();
     // with the loop button off watchVideo() isn't running, so attach the boost to new videos here
     if (!state.enabled) setTimeout(applyVolumeBoost, 500);
 }
